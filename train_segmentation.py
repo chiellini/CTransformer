@@ -1,0 +1,191 @@
+
+# import other's package
+import numpy as np
+import argparse
+import os
+import random
+import logging
+import setproctitle
+
+
+#  torch library
+import torch
+import torch.optim
+import torch.backends.cudnn as cudnn
+from torch.utils.data import DataLoader
+
+# import user's package
+import para_config.parser as parser_log
+from train_utils.show_train import Visualizer
+from train_utils import criterions
+import networks
+from data_utils import datasets
+from data_utils.sampler import CycleSampler
+from data_utils.data_util_func import init_fn
+from train_utils.criterions import mse_loss, generalized_dice_loss
+
+
+cudnn.benchmark = True  # let auto-tuner find the most efficient network (used in fixed network.)
+
+# set parameters
+this_parameters = argparse.ArgumentParser()
+this_parameters.add_argument('-cfg', '--cfg', default='TRAIN', required=True, type=str, help='Your detailed configuration of the network')
+this_parameters.add_argument('-gpu', '--gpu', default='0', type=str, required=True, help='Supprot one GPU & multiple GPUs.')
+# todo : are you kiding? default is equal to 1?
+this_parameters.add_argument('-batch_size', '--batch_size', default=1, type=int, help='Batch size')
+this_parameters.add_argument('-restore', '--restore', default='', type=str)
+this_parameters.add_argument('--show_image_freq', default=20, type=int, help="frequency of showing MembAndNuc")
+this_parameters.add_argument('--show_loss_freq', default=5, type=int, help="frequency of showing loss")
+
+## parse arguments
+this_args = this_parameters.parse_args()
+integrated_args = parser_log.ParserUse(this_args.cfg, log='train').add_args(this_args)
+
+path_cpkts = integrated_args.makedir()
+integrated_args.path_resume = os.path.join(path_cpkts, integrated_args.net, integrated_args.restore)
+
+if integrated_args.show_image_freq > 0 or integrated_args.show_loss_freq > 0:
+    visualizer = Visualizer(1)
+
+def main():
+    """
+    from Dr. CAO, modified by zelin
+    :return:
+    """
+    os.environ["CUDA_VISIBLE_DEVICES"] = integrated_args.gpu
+
+    #=====================================================
+    #   set seed for randomization
+    #=====================================================
+    random.seed(integrated_args.seed)
+    np.random.seed(integrated_args.seed)
+    torch.manual_seed(integrated_args.seed)
+    torch.cuda.manual_seed(integrated_args.seed)
+
+    # =====================================================
+    #  construct network
+    # =====================================================
+    Network = getattr(networks, integrated_args.net)
+    this_network = Network(**integrated_args.net_params)
+    this_network = torch.nn.DataParallel(this_network).cuda()
+    # todo : how to adjust?modify? Adam or SGD?
+    this_optimizer = getattr(torch.optim, integrated_args.opt)(this_network.parameters(), **integrated_args.opt_params)
+    this_criterion = getattr(criterions, integrated_args.criterion)
+
+    # =====================================================
+    #  resume network todo: no need now
+    # =====================================================
+    msg = ""  # msg to log
+    if integrated_args.path_resume is not None:
+        if os.path.isfile(integrated_args.path_resume):
+            print("==>Loading checking point '{}'".format(integrated_args.path_resume))
+            checkpoint = torch.load(integrated_args.path_resume)
+            integrated_args.start_iter = checkpoint("iter")
+            this_network.load_state_dict(checkpoint["state_dict"])
+            this_optimizer.load_state_dict(checkpoint["optim_dict"])
+            msg = "==>Finish loading checkpoint {}".format(integrated_args.path_resume)
+        else:
+            msg = "==>!!! Cannot find checkpoint at {}".format(integrated_args.path_resume)
+    else:
+        msg = "-" * 20 + "New training" + "-" * 20
+    msg += "\n" + str(integrated_args)
+    logging.info(integrated_args)
+
+    # =====================================================
+    #  set dataset loader
+    # =====================================================
+    train_set = datasets.MembPklTrainData(membrane_names=integrated_args.train_embryos,
+                                          root=integrated_args.train_data_dir, for_train=True,
+                                          max_times=integrated_args.max_times,is_nuc=integrated_args.is_nuc,
+                                          transforms=integrated_args.train_transforms, return_target=True,)
+    print(train_set)
+    # train_set = Dataset()
+    num_iters = integrated_args.num_iters or (len(train_set) * integrated_args.num_epochs) // integrated_args.batch_size
+    num_iters -= integrated_args.start_iter
+    # how to iterazie the training data, random or follow order?
+    train_sampler = CycleSampler(len(train_set), num_iters * integrated_args.batch_size)
+    train_loader = DataLoader(
+        dataset=train_set,
+        batch_size=integrated_args.batch_size,
+        # collate_fn=train_set.collate,
+        sampler=train_sampler,
+        num_workers=integrated_args.workers,
+        pin_memory=True,
+        worker_init_fn=init_fn
+    )
+
+    #====================================================
+    #  start training
+    #====================================================
+    torch.set_grad_enabled(True)
+    enum_batches = len(train_set) / float(integrated_args.batch_size)  # number of epoches in each iteration
+    for i, data in enumerate(train_loader, integrated_args.start_iter):
+        #  record process
+        elapsed_bsize = int(i / enum_batches) + 1
+        epoch = int((i + 1) / enum_batches)
+        setproctitle.setproctitle("Epoch: {}/{}".format(elapsed_bsize, integrated_args.num_epochs))  # set process name
+
+        #  adjust learning super parameters
+        adjust_learning_rate(this_optimizer, epoch, integrated_args.num_epochs, integrated_args.opt_params.lr)
+
+        #  go through the network
+        data = [t.cuda(non_blocking=True) for t in data]  # Set non_blocking for multiple GPUs
+        # todo : how to train?
+        print(len(data))
+        raw, seg_nuc, target_bin= data[:3]
+        output_bin = this_network(raw, seg_nuc)
+
+        #  get loss
+        if not integrated_args.weight_type:
+            integrated_args.weight_type = "square"
+
+        # todo : create your own lost func
+        # if integrated_args.criterion_kwargs is not None:
+        loss_bin = mse_loss(output_bin, target_bin, )
+        loss = loss_bin
+        # else:
+        #     pass
+            # loss = criterion(output, target_distance)
+
+        #  backward
+        this_optimizer.zero_grad()
+        loss.backward()
+        this_optimizer.step()
+
+        #=============================================================
+        #   Show mmiddle results
+        if integrated_args.show_image_freq > 0 and (i % integrated_args.show_image_freq) == 0:
+            image_dict = dict(Raw=raw[0, 0, :, :, 60].float(), target_bin=target_bin[0, 0, :, :, 60].float(),
+                              output_bin=output_bin[0, 0, :, :, 60].float())
+            visualizer.show_current_images(image_dict)
+        if integrated_args.show_loss_freq > 0 and (i % integrated_args.show_loss_freq) == 0:
+            visualizer.plot_current_losses(progress_ratio=(i+1)/enum_batches, losses=dict(loss_bin=loss_bin.item(), loss=loss.item()))
+        # =============================================================
+
+        #  save trained model
+        if (i + 1) % int(enum_batches * integrated_args.save_freq) == 0:
+            file_name = os.path.join(path_cpkts, "model_epoch_{}.pth".format(epoch))
+            torch.save(dict(
+                iter=i,
+                state_dict=this_network.state_dict(),
+                optim_dict=this_optimizer.state_dict()
+            ), file_name)
+
+        logging.info("Iter {0:}, Epoch {1:.4f}, Loss {2:.7f}".format(i+1, (i+1)/enum_batches, loss.item()))
+
+    #  save the last model
+    i = num_iters + this_network.start_iter
+    file_name = os.path.join(path_cpkts, "model_last.pth")
+    torch.save(dict(
+        iter=i,
+        state_dict=this_network.state_dict(),
+        optim_dict=this_optimizer.state_dict()
+    ), file_name)
+
+def adjust_learning_rate(optimizer, epoch, MAX_EPOCHES, INIT_LR, power=0.9):  #
+    for param_group in optimizer.param_groups:
+        param_group['lr'] = round(INIT_LR * np.power( 1 - (epoch) / MAX_EPOCHES ,power),8)
+
+if __name__ == "__main__":
+    main()
+

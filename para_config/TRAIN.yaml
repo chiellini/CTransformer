@@ -1,0 +1,45 @@
+# =================================
+# Parameters for training
+# =================================
+train_data_dir: ./DataSource
+train_embryos: [170614plc1p1, 170704plc1p1]  # embryos used for training.
+max_times: [94,135]
+net: MDFNetBin #  Network used for training.
+net_params: # network parameters - import
+  in_channels: 1 # MRI have 4
+  n_first: 32
+  conv_channels: 64
+  groups: 16
+  norm: in # batch normalization? instance normalization? group normalization? synchronized batch normalization?
+  out_class: 1
+criterion: mse_loss
+criterion_kwargs:
+  weight_type: square
+#dataset: Memb3DDataset
+seed: 1024
+batch_size: 8
+num_epochs: 50
+save_freq: 10     # save every 10 epochs , One Epoch is when an ENTIRE dataset is passed forward and backward through the neural network only ONCE.
+valid_freq: 10   # validate every 10 epochs
+start_iter: 0
+opt: Adam # how to fit? Adam or SGD?
+opt_params:
+  lr: 5e-3
+  weight_decay: 1e-5
+  amsgrad: true
+workers: 8 # process to load training data
+is_nuc: false #----biological constrainst---
+train_transforms: # for training
+  Compose([
+    ContourEDT(9),
+    RandomIntensityChange([0.1, 0.1]),
+    RandCrop((128,128,128)),
+    RandomFlip(0),
+    NumpyType((np.float32, np.float32, np.float32, np.float32))
+    ])
+
+
+
+
+
+

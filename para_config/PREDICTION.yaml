@@ -1,0 +1,26 @@
+# =================================
+# Parameters for prediction (Paras for training will be preserved)
+# =================================
+raw_size: [92, 712, 512]
+# [205, 205, 255, 195, 195, 185, 220, 195, 195, 195, 140, 155]
+max_times: [205, 205, 255, 195, 195, 185, 220, 195, 195, 195, 140, 155]
+get_memb_bin: False
+show_snap: False
+# [191108plc1p1, 200109plc1p1, 200113plc1p2, 200113plc1p3, 200322plc1p2, 200323plc1p1, 200326plc1p3, 200326plc1p4, 200122plc1lag1ip1, 200122plc1lag1ip2, 200117plc1pop1ip2, 200117plc1pop1ip3]
+# ['191108plc1p1', '200109plc1p1', '200113plc1p2', '200113plc1p3', '200322plc1p2', '200323plc1p1', '200326plc1p3', '200326plc1p4', '200122plc1lag1ip1', '200122plc1lag1ip2', '200117plc1pop1ip2', '200117plc1pop1ip3']
+test_data_dir: dataset/test
+test_embryos: [191108plc1p1, 200109plc1p1, 200113plc1p2, 200113plc1p3, 200322plc1p2, 200323plc1p1, 200326plc1p3, 200326plc1p4, 200122plc1lag1ip1, 200122plc1lag1ip2, 200117plc1pop1ip2, 200117plc1pop1ip3]
+
+
+# Resize((256, 352, 224)),
+test_transforms: # for testing
+  Compose([
+    Resize((256, 352, 224)),
+    NumpyType((np.float32, np.float32)),
+    ])
+
+# =================================
+# Parameters for GUI data
+# =================================
+z_resolutions: [0.18]
+gui_folder: ./gui

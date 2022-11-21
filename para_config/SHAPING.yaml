@@ -1,0 +1,12 @@
+#  1. change density membrane to binary cell
+#  2. todo : use Alpha to combine dividing cells
+#  3. calculate the volume ,surface, contact surface area and even more
+#  4. QC: detect the variabilty? ? todo : from Dr. CAO, waiting to modified
+#  5. generate gui data for our software CVE_
+#  6. TODO : WHY HERE?
+get_cell: False
+tp_combine: False
+shape_analysis: False
+get_volume_var: False
+gui_data: True
+trained_model: ./ckpts/model_last.pth
