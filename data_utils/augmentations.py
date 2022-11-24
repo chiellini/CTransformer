@@ -21,11 +21,13 @@ def contour_distance(contour_label, d_threshold=15):
     :param center_stack:
     :return:
     '''
-    background_edt = distance_transform_edt(contour_label == 0)
-    background_edt[background_edt > d_threshold] = d_threshold
-    vertical_slice_edt = (d_threshold - background_edt) / d_threshold
+    background_edt = distance_transform_edt(contour_label == 0) # calculate the distance from backgroud to labelmembrane
+    # print(np.unique(background_edt.astype(int), return_counts=True))
 
-    return vertical_slice_edt.astype(np.float32)
+    background_edt[background_edt > d_threshold] = d_threshold
+    norm_mem_edt = (d_threshold - background_edt) / d_threshold # the normalize distance from labelmembrane to backgroud
+
+    return norm_mem_edt.astype(np.float32)
 
 def contour_distance_outside_negative(contour_label, inside_mask, d_threshold=15):
     '''Distance transform with positive d inside and negative outside

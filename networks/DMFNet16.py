@@ -201,7 +201,7 @@ class DMFNet(nn.Module):
                 nn.init.constant_(m.weight, 1.)
                 nn.init.constant(m.bias, 0.0)
 
-    def forward(self, x, y):
+    def forward(self, x):
 
         x0 = self.first_conv(x)
 
@@ -251,7 +251,8 @@ class MDFNetBin(DMFNet):
         # num_in, num_out, kernel_size=1, stride=1, padding=None, groups=1, norm=Non
         self.out_conv = Conv3dBlock(n_first, out_class, kernel_size=1, stride=1, norm=norm)
 
-    def forward(self, memb, nuc):
+    #def forward(self, memb, nuc):todo
+    def forward(self, memb):
 
         #  encoder -- memb
         x0 = self.first_conv(memb)
@@ -260,7 +261,7 @@ class MDFNetBin(DMFNet):
         x3 = self.encoder_block3(x2)
 
         #  encoder -- memb
-        x0_nuc = self.first_conv_nuc(memb) # todo ?
+        x0_nuc = self.first_conv_nuc(memb) # todo , no nuc used
         x1_nuc = self.encoder_block1_nuc(x0_nuc)
         x2_nuc = self.encoder_block2_nuc(x1_nuc)
         x3_nuc = self.encoder_block3_nuc(x2_nuc)

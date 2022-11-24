@@ -13,39 +13,46 @@ from scipy.ndimage.morphology import distance_transform_edt
 #  import user defined library
 from .rand import Constant, Uniform, Gaussian
 
-#=======================================
-#    Basic class for transformation
-#=======================================
+
+# ===================intereface of transformation(augmentation)  method(classes)=====================
 class Base(object):
+    """
+    #=======================================
+    #    Basic class for transformation
+    #=======================================
+    """
     #  sample random variables
     def sample(self, *shape):
         return shape
 
     #  define transformation actions
-    def tf(self, img, k=0):  # By default, list as [raw, target]
+    def tf(self, image, image_name, k=0):  # By default, img is formatted as list as [raw, target]
         ## If reuse is set as True, no sampling is needed
-        return img
+        return image
 
-    #  define how to call tf
-    def __call__(self, img, dim=3, reuse_pros=False):  #
+    # define how to call tf, all the subclass will have this function
+    # they can be called, and then execute the override tf function
+    def __call__(self, image_list, image_name,dim=3, reuse_pros=False):  #
         # resampling parameters and set self properties
         if not reuse_pros:
-            im = img if isinstance(img, np.ndarray) else img[0]
-            shape = im.shape
+            raw_im = image_list if isinstance(image_list, np.ndarray) else image_list[0] # read raw image
+            shape = raw_im.shape
             assert len(shape) == 3, "only support 3-dim data"
             self.sample(*shape)
 
-        if isinstance(img, collections.Sequence):
-            return [self.tf(x, k) for k, x in enumerate(img)]
-        return self.tf(img)
+        if isinstance(image_list, collections.Sequence): # raw_mem, labeled_mem, labeled_nuc
+            return [self.tf(x, image_name,k) for k, x in enumerate(image_list)]
+        else:
+            return self.tf(image_list,image_name)
 
     #  define print string
     def __str__(self):
         return 'Identity()' # used for eval()
 
 Identity = Base
+# ===========================================================================================
 
-
+# ==================rotation transformation(augmentation)================================
 #=====================================
 #      Rotation
 #=====================================
@@ -61,8 +68,9 @@ class Rot90(Base):
         shape0[self.axes[1]] = shape[self.axes[0]]
         return shape0
 
-    def tf(self, img, k=0):
-        return np.rot90(img, axes=self.axes)
+    def tf(self, image, image_name, k=0):
+        # print('rotating 90 degree for image of ',image_name)
+        return np.rot90(image, axes=self.axes)
 
     def __str__(self):
         return "Rot90(axes=({}, {}))".format(*self.axes)
@@ -79,12 +87,14 @@ class RandomRotation(Base):
         self.angle_buffer = np.random.randint(-self.angle_spectrum, self.angle_spectrum)
         return list(shape)
 
-    def tf(self, img, k=0):  #
-        img = ndimage.rotate(img, self.angle_buffer, axes=self.axes_buffer, reshape=False, order=0, mode="constant", cval=0)
-        return img
+    def tf(self, image, image_name, k=0):  #
+        # print('random rotating for image of ',image_name)
+        image = ndimage.rotate(image, self.angle_buffer, axes=self.axes_buffer, reshape=False, order=0, mode="constant", cval=0)
+        return image
 
     def __str__(self):
         return "RandomRotion(axes={}, angle={}".format(self.axes_buffer, self.angle_buffer)
+# ===========================================================================================
 
 
 #===========================================
@@ -94,8 +104,9 @@ class Flip(Base):
     def __init__(self, axis=0):
         self.axis = axis
 
-    def tf(self, img, k=0):
-        return np.flip(img, self.axis)
+    def tf(self, image, image_name, k=0):
+        print('numpy flip for image of ',image_name)
+        return np.flip(image, self.axis)
 
     def __str__(self):
         return "Flip(axis={})".format(self.axis)
@@ -113,21 +124,25 @@ class RandomFlip(Base):
         self.z_buffer = np.random.choice([True, False])
         return list(shape)
 
-    def tf(self, img, k=0):
+    def tf(self, image, image_name, k=0):
+        # print('(data augmentation)random flip for image of ',image_name)
         if self.x_buffer:
-            img = np.flip(img, axis=self.axis[0])
+            image = np.flip(image, axis=self.axis[0])
         if self.y_buffer:
-            img = np.flip(img, axis=self.axis[1])
+            image = np.flip(image, axis=self.axis[1])
         if self.z_buffer:
-            img = np.flip(img, axis=self.axis[2])
+            image = np.flip(image, axis=self.axis[2])
 
-        return img
+        return image
+
+    def __str__(self):
+        return "Random Flip images with Flip x,y,z : {} {} {}".format(str(self.x_buffer),str(self.y_buffer),str(self.z_buffer))
 
 
 #============================================
 #   crop when extend the volume
 #============================================
-class Centercrop(Base):
+class CenterCrop(Base):
     def __init__(self, target_size):
         self.target_size = target_size
         self.buffer = None
@@ -138,21 +153,22 @@ class Centercrop(Base):
         self.buffer = [slice(st, st + ts) for st, ts in zip(start, target_size)]
         return target_size
 
-    def tf(self, img, k=0):
-        return img[tuple(self.buffer)]
+    def tf(self, image, image_name, k=0):
+        # print('crop center 3d images of ', image_name)
+        return image[tuple(self.buffer)]
 
     def __str__(self):
-        return "Centercrop({})".format(self.target_size)
+        return "CenterCrop({})".format(self.target_size)
 
 
-class RandCrop(Centercrop):
+class RandCrop(CenterCrop):# todo, what have u crop?
     def sample(self, *shape):
         start = [random.randint(0, rs - ts) for rs, ts in zip(shape, self.target_size)]
         self.buffer = [slice(st, st + ts) for st, ts in zip(start, self.target_size)]
         return self.target_size
 
     def __str__(self):
-        return "RandCrop({})".format(self.target_size)
+        return "Random Crop({})".format(self.target_size)
 
 
 #======================================================
@@ -165,11 +181,11 @@ class Pad(Base):
     def sample(self, *shape):
         return self.target_size
 
-    def tf(self, img, k=0):
-        raw_shape = img.shape
+    def tf(self, image, image_name,k=0):
+        raw_shape = image.shape
         pad_slice = [i - j for i, j in zip(self.target_size, raw_shape)]
         self.px = tuple((i//2, i-i//2) for i in pad_slice)
-        return np.pad(img, self.px, mode="constant")
+        return np.pad(image, self.px, mode="constant")
 
     def __str__(self):
         return "Pad {}, {}, {}".format(*self.px)
@@ -180,33 +196,35 @@ class Pad(Base):
 #===========================================
 class RandomIntensityChange(Base):
     def __init__(self, factor):
+        # print('RandomIntensityChange transformation init with {} factor'.format(factor))
         shift, scale = factor
         assert (shift > 0) and (scale > 0), "shift {} and scale {} must > 0".format(shift, scale)
         self.shift = shift
         self.scale = scale
 
-    def tf(self, img, k=0):
+    def tf(self, image, image_name,k=0):
+        # print('RandomIntensityChange transformation execution with {} shift {} scale'.format(self.shift,self.scale))
         if k==0:
-            shift_buffer = np.random.uniform(-self.shift, self.shift, size = list(img.shape))
-            scale_factor = np.random.uniform(1.0 - self.scale, 1.0 + self.scale, size=list(img.shape))
-            return img * scale_factor + shift_buffer
+            shift_buffer = np.random.uniform(-self.shift, self.shift, size = list(image.shape))
+            scale_factor = np.random.uniform(1.0 - self.scale, 1.0 + self.scale, size=list(image.shape))
+            return image * scale_factor + shift_buffer
         else:
-            return img
+            return image
 
     def __str__(self):
-        return "random intensity shift on the input MembAndNuc"
+        return 'RandomIntensityChange transformation with {} shift {} scale'.format(self.shift,self.scale)
 
 
-#   add noise
+# =========================add noise==================================
 class Noise(Base):
     def __init__(self, sigma=0.1):
         self.sigma = sigma
 
-    def tf(self, img, k=0):
+    def tf(self, image, image_name,k=0):
         if k == 1:
-            return img
-        shape = img.shape
-        return img * np.exp(self.sigma * torch.randn(shape, dtype=torch.float32).numpy())
+            return image
+        shape = image.shape
+        return image * np.exp(self.sigma * torch.randn(shape, dtype=torch.float32).numpy())
 
     def __str__(self):
         return "Noise()"
@@ -218,33 +236,39 @@ class GaussianBlur(Base):
         self.sigma = sigma
         self.eps = 0.001
 
-    def tf(self, img, k=0):
+    def tf(self, image, image_name, k=0):
         if k == 1:
-            return img
+            return image
         sig = self.sigma.sample()
         if sig > self.eps:
-            img = ndimage.gaussian_filter(img, sig)
-        return img
+            image = ndimage.gaussian_filter(image, sig)
+        return image
 
     def __str__(self):
-        return "GaussianBlur()"
+        return "GaussianBlur() with sigma {} eps {}".format(self.sigma,self.eps)
 
-
+# ===============================================================================
 #   binary mask to distance
 class ContourEDT(Base):
     #  only applicable to binary MembAndNuc
-    def __init__(self, d_threshold=15):
-        self.d_threshold = d_threshold
+    def __init__(self, edt_threshold=15):
+        # print('ContourEDT transformation init with {} edt_threshold'.format(edt_threshold))
+        self.edt_threshold = edt_threshold
 
-    def tf(self, img, k=0):
-        if k==1 and len(np.unique(img)) == 2:
-            background_edt = distance_transform_edt(img == 0)
-            background_edt[background_edt > self.d_threshold] = self.d_threshold
-            reversed_edt = (self.d_threshold - background_edt) / self.d_threshold
+    def tf(self, image,image_name, k=0):
+        # print('ContourEDT transformation execution with {} edt_threshold'.format(self.edt_threshold))
+        if k==1 and len(np.unique(image)) == 2: # make sure binary image
+            background_edt = distance_transform_edt(image == 0)  # calculate the distance from backgroud to labelmembrane
+            # print(np.unique(background_edt.astype(int), return_counts=True))
+            background_edt[background_edt > self.edt_threshold] = self.edt_threshold
+            norm_mem_edt = (self.edt_threshold - background_edt) / self.edt_threshold  # the normalize distance from labelmembrane to backgroud
 
-            return reversed_edt.astype(np.float32)
+            return norm_mem_edt.astype(np.float32)
+
         else:
-            return img
+            return image
+    def __str__(self):
+        return 'ContourEDT transformation with {} edt_threshold'.format(self.edt_threshold)
 
 
 #   Normalization
@@ -253,12 +277,12 @@ class Normalize(Base):
         self.mean = mean
         self.std = std
 
-    def tf(self, img, k=0):
+    def tf(self, image,image_name, k=0):
         if k==1:
-            return img
-        img -= self.mean
-        img = self.std
-        return img
+            return image
+        image -= self.mean
+        image = self.std
+        return image
 
     def __str__(self):
         return "Normalize()"
@@ -269,11 +293,11 @@ class Resize(Base):
         assert len(target_size) == 3, "Only support in-slice resize"  #
         self.target_size = target_size
 
-    def tf(self, img, k=0):
+    def tf(self, image, image_name,k=0):
         if k == 0:
-            resized_stack = resize(img, self.target_size, mode='constant', cval=0, order=1,anti_aliasing=True)
+            resized_stack = resize(image, self.target_size, mode='constant', cval=0, order=1, anti_aliasing=True)
         else:
-            resized_stack = resize(img, self.target_size, mode='constant', cval=0, order=0, anti_aliasing=True)
+            resized_stack = resize(image, self.target_size, mode='constant', cval=0, order=0, anti_aliasing=True)
         return resized_stack
 
 
@@ -294,11 +318,11 @@ class RandSelect(Base):
                 shape = op.sample(*shape)
         return shape
 
-    def tf(self, img, k=0):
+    def tf(self, image, iamge_name,k=0):
         if self.buff:
             for op in self.ops:
-                img = op.tf(img, k)
-        return img
+                image = op.tf(image, k)
+        return image
 
     def __str__(self):
         if len(self.ops) == 1:
@@ -308,36 +332,6 @@ class RandSelect(Base):
         return "RandSelect({}, {})".format(self.prob, ops)
 
 
-#=================================================
-#   Compose different operations.
-#=================================================
-class Compose(Base):
-    def __init__(self, ops):
-        if not isinstance(ops, collections.Sequence):
-            ops = ops,
-        self.ops = ops
-
-    def sample(self, *shape):
-        for op in self.ops:
-            shape = op.sample(*shape)
-
-    def tf(self, img, k=0):
-        #is_tensor = isinstance(img, torch.Tensor)
-        #if is_tensor:
-        #    img = img.numpy()
-
-        for op in self.ops:
-            # print(op,img.shape,k)
-            img = op.tf(img, k) # do not use op(img) here
-
-        #if is_tensor:
-        #    img = np.ascontiguousarray(img)
-        #    img = torch.from_numpy(img)
-        return img
-
-    def __str__(self):
-        ops = ', '.join([str(op) for op in self.ops])
-        return 'Compose([{}])'.format(ops)
 
 #=================================================
 #   Data format transformation
@@ -346,8 +340,8 @@ class ToNumpy(Base):
     def __init__(self):
         pass
 
-    def tf(self, img, k=0):
-        return img.numpy()
+    def tf(self, image,image_name, k=0):
+        return image.numpy()
 
     def __str__(self):
         return "ToNumpy()"
@@ -357,37 +351,79 @@ class ToTensor(Base):
     def __init__(self):
         pass
 
-    def tf(self, img, k=0):
-        return torch.from_numpy(img)
+    def tf(self, image,image_name, k=0):
+        return torch.from_numpy(image)
 
     def __str__(self):
-        return "ToTensor"
+        return "Transformation to torch tensor"
 
 
 class TensorType(Base):
     def __init__(self, types):
         self.types = types
 
-    def tf(self, img, k=0):
-        return img.type(self.types[k])
+    def tf(self, image, image_name,k=0):
+        return image.type(self.types[k])
 
     def __str__(self):
         s_types = ",".join([str(s) for s in self.types])
-        return "TensorType(({}))".format(s_types)
+        return "Transformation to tensorType(({}))".format(s_types)
 
 
 class NumpyType(Base):
     def __init__(self, types):
         self.types = types
 
-    def tf(self, img, k=0):
-        return img.astype(self.types[k])  #
+    def tf(self, image, image_name,k=0):
+        return image.astype(self.types[k])  #
 
     def __str__(self):
         s_types = ",".join([str(s) for s in self.types])
-        return "NumpyType(({}))".format(s_types)
+        return "Transformation to NumpyType(({}))".format(s_types)
 
 
+# ================ execute a list of subclass (augmentation transformation) of Identity(Base)==========
+class Compose(Base):
+    """
+    #=================================================
+    #   Compose different operations.
+    #=================================================
+    """
+    def __init__(self, ops):
+        print('Composing transformation init')
+        if not isinstance(ops, collections.Sequence):
+            ops = ops,
+        self.ops = ops
 
+    def sample(self, *shape):
+        for op in self.ops:
+            print('Composing func sample ', op)
+            shape = op.sample(*shape)
+
+    def tf(self, image, image_name,k=0):
+        #is_tensor = isinstance(img, torch.Tensor)
+        #if is_tensor:
+        #    img = img.numpy()
+
+        for op in self.ops:
+            print('========>>>>>>>')
+            print('Transformation of ', op)
+            print('input image shape',image.shape, ' type: ', type(image))
+            print('embryo name',image_name)
+            print('k value:',k)
+            image = op.tf(image, image_name,k) # do not use op(img) here
+            print('output image shape',image.shape, ' type: ', type(image))
+            print('===============')
+
+
+        #if is_tensor:
+        #    img = np.ascontiguousarray(img)
+        #    img = torch.from_numpy(img)
+        return image
+
+    def __str__(self):
+        ops = ', '.join([str(op) for op in self.ops])
+        return 'Compose([{}])'.format(ops)
+# ===============================================================================================
 
 

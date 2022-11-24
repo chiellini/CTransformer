@@ -95,11 +95,13 @@ def main():
     #  set dataset loader
     # =====================================================
     train_set = datasets.MembPklTrainData(membrane_names=integrated_args.train_embryos,
-                                          root=integrated_args.train_data_dir, for_train=True,
+                                          root=integrated_args.train_data_dir,
+                                          mem_edt_threshold=integrated_args.edt_threshold,
                                           max_times=integrated_args.max_times,is_nuc=integrated_args.is_nuc,
-                                          transforms=integrated_args.train_transforms, return_target=True,)
+                                          transforms=integrated_args.train_transforms)
     print(train_set)
     # train_set = Dataset()
+    # 54 * 50 // 2 =
     num_iters = integrated_args.num_iters or (len(train_set) * integrated_args.num_epochs) // integrated_args.batch_size
     num_iters -= integrated_args.start_iter
     # how to iterazie the training data, random or follow order?
@@ -113,7 +115,7 @@ def main():
         pin_memory=True,
         worker_init_fn=init_fn
     )
-
+    print('train loader length: ',len(train_loader))
     #====================================================
     #  start training
     #====================================================
@@ -129,11 +131,11 @@ def main():
         adjust_learning_rate(this_optimizer, epoch, integrated_args.num_epochs, integrated_args.opt_params.lr)
 
         #  go through the network
+        print(data[0].shape)
         data = [t.cuda(non_blocking=True) for t in data]  # Set non_blocking for multiple GPUs
-        # todo : how to train?
-        print(len(data))
-        raw, seg_nuc, target_bin= data[:3]
-        output_bin = this_network(raw, seg_nuc)
+        # todo : how to train? not yet add segnuc into network
+        raw_mem_prepocessed, labeled_mem_edt= data[:2]
+        output_edt = this_network(raw_mem_prepocessed)
 
         #  get loss
         if not integrated_args.weight_type:
@@ -141,8 +143,8 @@ def main():
 
         # todo : create your own lost func
         # if integrated_args.criterion_kwargs is not None:
-        loss_bin = mse_loss(output_bin, target_bin, )
-        loss = loss_bin
+        loss_edt = mse_loss(output_edt, labeled_mem_edt, )
+        loss = loss_edt
         # else:
         #     pass
             # loss = criterion(output, target_distance)
@@ -155,11 +157,11 @@ def main():
         #=============================================================
         #   Show mmiddle results
         if integrated_args.show_image_freq > 0 and (i % integrated_args.show_image_freq) == 0:
-            image_dict = dict(Raw=raw[0, 0, :, :, 60].float(), target_bin=target_bin[0, 0, :, :, 60].float(),
-                              output_bin=output_bin[0, 0, :, :, 60].float())
+            image_dict = dict(Raw=raw_mem_prepocessed[0, 0, :, :, 60].float(), target_bin=labeled_mem_edt[0, 0, :, :, 60].float(),
+                              output_bin=output_edt[0, 0, :, :, 60].float())
             visualizer.show_current_images(image_dict)
         if integrated_args.show_loss_freq > 0 and (i % integrated_args.show_loss_freq) == 0:
-            visualizer.plot_current_losses(progress_ratio=(i+1)/enum_batches, losses=dict(loss_bin=loss_bin.item(), loss=loss.item()))
+            visualizer.plot_current_losses(progress_ratio=(i+1)/enum_batches, losses=dict(loss_bin=loss_edt.item(), loss=loss.item()))
         # =============================================================
 
         #  save trained model
@@ -174,7 +176,7 @@ def main():
         logging.info("Iter {0:}, Epoch {1:.4f}, Loss {2:.7f}".format(i+1, (i+1)/enum_batches, loss.item()))
 
     #  save the last model
-    i = num_iters + this_network.start_iter
+    i = num_iters + integrated_args.start_iter
     file_name = os.path.join(path_cpkts, "model_last.pth")
     torch.save(dict(
         iter=i,
@@ -182,9 +184,14 @@ def main():
         optim_dict=this_optimizer.state_dict()
     ), file_name)
 
-def adjust_learning_rate(optimizer, epoch, MAX_EPOCHES, INIT_LR, power=0.9):  #
+def adjust_learning_rate(optimizer, epoch, MAX_EPOCHES, INIT_LR, power=0.9):  # find some training tricks
     for param_group in optimizer.param_groups:
-        param_group['lr'] = round(INIT_LR * np.power( 1 - (epoch) / MAX_EPOCHES ,power),8)
+        random_coefficient=random.randint(0,99)
+        fluctuation_coefficient=100
+        if random_coefficient<99:
+            param_group['lr'] = round(INIT_LR * np.power( 1 - (epoch) / MAX_EPOCHES ,power),8)
+        else:
+            param_group['lr'] = round(fluctuation_coefficient*INIT_LR * np.power(1 - (epoch) / MAX_EPOCHES, power), 8)
 
 if __name__ == "__main__":
     main()

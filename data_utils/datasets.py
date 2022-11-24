@@ -15,7 +15,7 @@ from .augmentations import contour_distance, contour_distance_outside_negative
 #=======================================
 #   data format: dict([raw_memb, raw_nuc, seg_nuc, 'seg_memb, seg_cell'])
 class MembPklTrainData(Dataset):
-    def __init__(self,membrane_names, root="DataSource",  for_train=True, return_target=True,
+    def __init__(self,membrane_names,root="DataSource",  for_train=True, mem_edt_threshold=15,return_target=True,
                  transforms=None, suffix="*.pkl", max_times=None,is_nuc=False):
         """
 
@@ -34,6 +34,7 @@ class MembPklTrainData(Dataset):
         self.file_names = [os.path.basename(path).split(".")[0] for path in self.paths]
         self.for_train = for_train
         self.is_nuc=is_nuc
+        self.mem_edt_threshold=mem_edt_threshold
         self.return_target = return_target
         self.transforms = eval(transforms or "Identity()")  #
         self.size = self.get_size()
@@ -46,19 +47,23 @@ class MembPklTrainData(Dataset):
         # todo: seg nucleus?
         if self.return_target and self.is_nuc:
             edt_nuc = contour_distance(loaded_dict["seg_nuc"], d_threshold=10)
-            target_distance = contour_distance(loaded_dict["seg_memb"], d_threshold=15)
-            raw, seg_nuc, seg_dis = self.transforms([loaded_dict["raw_memb"], edt_nuc, target_distance])
+            # todo: use different edt_threshold for raw mem, seg mem, and seg nuc?
+            # target_distance = contour_distance(loaded_dict["seg_memb"], d_threshold=self.mem_edt_threshold)
+            raw, seg_nuc, seg_dis = self.transforms([loaded_dict["raw_memb"], edt_nuc, loaded_dict["seg_memb"]],stack_name)
             raw, seg_nuc, seg_dis = self.volume2tensor([raw, seg_nuc, seg_dis], dim_order = [2, 0, 1])
             return raw, seg_nuc, seg_dis
         elif not self.return_target and self.is_nuc:
             edt_nuc = contour_distance(loaded_dict["seg_nuc"], d_threshold=10)
-            raw, seg_nuc = self.transforms([loaded_dict["raw_memb"], edt_nuc])
+            raw, seg_nuc = self.transforms([loaded_dict["raw_memb"], edt_nuc],stack_name)
             raw, seg_nuc = self.volume2tensor([raw, seg_nuc], dim_order = [2, 0, 1])
             return raw, seg_nuc
         elif self.return_target and not self.is_nuc:
             # edt_nuc = contour_distance(loaded_dict["seg_nuc"], d_threshold=10)
-            target_distance = contour_distance(loaded_dict["seg_memb"], d_threshold=15)
-            raw_mem, seg_mem = self.transforms([loaded_dict["raw_memb"],target_distance])
+            print('--getting edt of raw mem and labeled grouptruth--', item,stack_name)
+            # target_distance = contour_distance(loaded_dict["seg_memb"], d_threshold=self.mem_edt_threshold)
+            raw_mem, seg_mem = self.transforms([loaded_dict["raw_memb"],loaded_dict["seg_memb"]],stack_name)
+            # print(self.transforms)
+            # print(raw_mem,seg_mem)
             raw_mem,seg_mem = self.volume2tensor([raw_mem, seg_mem], dim_order=[2, 0, 1])
             return raw_mem,seg_mem
 
