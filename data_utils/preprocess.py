@@ -9,6 +9,7 @@ from pickle import dump as pkl_dump
 import nibabel as nib
 import numpy as np
 from scipy.spatial import KDTree
+import multiprocessing as mp
 
 
 #  import user defined library
@@ -28,35 +29,59 @@ def nii_to_pkl(embryo_path, is_nuc_labelled=True, is_mem_labelled=True, max_time
     if is_mem_labelled and is_nuc_labelled:  # mem labelled must nuclablled
         seg_memb_list = glob.glob(os.path.join(embryo_path, "SegMemb", "*.gz"))
         seg_cell_list = glob.glob(os.path.join(embryo_path, "SegCell", "*.gz"))
+        assert len(raw_nuc_list) > 0
         seg_nuc_list = sorted(glob.glob(os.path.join(embryo_path, "SegNuc", "*.gz")))[:max_time]
     elif is_nuc_labelled:
         seg_nuc_list = sorted(glob.glob(os.path.join(embryo_path, "SegNuc", "*.gz")))[:max_time]
 
+    configs=[]
+    mpPool=mp.Pool(mp.cpu_count()-1)
+    print('cpu count number ', mp.cpu_count())
+
     #  read nii and save data as pkl
-    for i, raw_memb_file in enumerate(tqdm(raw_memb_list, desc="saving" + embryo_path)):
+    for i, raw_memb_file in enumerate(raw_memb_list):
         base_name = os.path.basename(raw_memb_file).split("_")
         base_name = base_name[0] + "_" + base_name[1]
         raw_memb = nib.load(raw_memb_file).get_data()  #
         raw_nuc = nib.load(raw_nuc_list[i]).get_data() if len(raw_nuc_list) > 0 else None
 
-        pickle_file = os.path.join(pkl_folder, base_name + '.pkl')
+        pickle_file_path = os.path.join(pkl_folder, base_name + '.pkl')
 
-        if is_mem_labelled and is_nuc_labelled:
-            seg_memb = nib.load(seg_memb_list[i]).get_data()
-            seg_cell = nib.load(seg_cell_list[i]).get_data()
-            seg_nuc = nib.load(seg_nuc_list[i]).get_data() if len(raw_nuc_list) > 0 else None
-            nuc_distance = generate_pixel_distance_to_nuc(seg_nuc)
-            with open(pickle_file, 'wb') as fp:
-                pkl_dump(dict(raw_memb=raw_memb, raw_nuc=raw_nuc, nuc_distance=nuc_distance,
-                              seg_nuc=seg_nuc,seg_memb=seg_memb, seg_cell=seg_cell), fp)
-        elif is_nuc_labelled:
-            seg_nuc = nib.load(seg_nuc_list[i]).get_data() if len(raw_nuc_list) > 0 else None
-            with open(pickle_file, 'wb') as fp:
-                pkl_dump(dict(raw_memb=raw_memb, raw_nuc=raw_nuc, seg_nuc=seg_nuc), fp)
-        else:
-            with open(pickle_file, 'wb') as fp:
-                pkl_dump(dict(raw_memb=raw_memb, raw_nuc=raw_nuc), fp)
+        config_this={}
+        config_this['raw_memb']=raw_memb
+        config_this['raw_nuc']=raw_nuc
+        config_this['seg_memb_path']=seg_memb_list[i]
+        config_this['seg_cell_path']=seg_cell_list[i]
+        config_this['seg_nuc_path']=seg_nuc_list[i]
+        config_this['pickle_file_path']=pickle_file_path
+        config_this['is_mem_labelled']=is_mem_labelled
+        config_this['is_nuc_labelled']=is_nuc_labelled
+        configs.append(config_this.copy())
 
+    for idx_,_ in enumerate(tqdm(mpPool.imap_unordered(converting_pkl,configs),total=len(raw_memb_list),desc='multiple processing nii to pkl')):
+        pass
+        #
+        # print('working on ', base_name)
+        # mpPool.imap_unordered(,config_this)
+
+
+def converting_pkl(config_this):
+    print('working on ',config_this['seg_memb_path'],config_this['pickle_file_path'],config_this['is_mem_labelled'],config_this['is_nuc_labelled'])
+    if config_this['is_mem_labelled'] and config_this['is_nuc_labelled']:
+        seg_memb = nib.load(config_this['seg_memb_path']).get_data()
+        seg_cell = nib.load(config_this['seg_cell_path']).get_data()
+        seg_nuc = nib.load(config_this['seg_nuc_path']).get_data()
+        nuc_distance = generate_pixel_distance_to_nuc(seg_nuc)
+        with open(config_this['pickle_file_path'], 'wb') as fp:
+            pkl_dump(dict(raw_memb=config_this['raw_memb'], raw_nuc=config_this['raw_nuc'], nuc_distance=nuc_distance,
+                          seg_nuc=seg_nuc, seg_memb=seg_memb, seg_cell=seg_cell), fp)
+    elif config_this['is_nuc_labelled']: # no labelled membrane
+        seg_nuc = nib.load(config_this['seg_nuc_path']).get_data()
+        with open(config_this['pickle_file_path'], 'wb') as fp:
+            pkl_dump(dict(raw_memb=config_this['raw_memb'], raw_nuc=config_this['raw_nuc'], seg_nuc=seg_nuc), fp)
+    else: # neither labelled nuc and membrane
+        with open(config_this['pickle_file_path'], 'wb') as fp:
+            pkl_dump(dict(raw_memb=config_this['raw_memb'], raw_nuc=config_this['raw_nuc']), fp)
 
 def generate_pixel_distance_to_nuc(seg_nuc):
     tmp_arr1 = np.where(seg_nuc)
@@ -66,7 +91,7 @@ def generate_pixel_distance_to_nuc(seg_nuc):
     kdtree = KDTree(data)
     pixel_distance_volume = np.zeros(seg_nuc.shape)
     print('generating pixel distance to nearest 3 nuclei, shape is: ',pixel_distance_volume.shape)
-    for xinput in tqdm(range(seg_nuc.shape[0]),desc='working on'):
+    for xinput in range(seg_nuc.shape[0]):
         for yinput in range(seg_nuc.shape[1]):
             for zinput in range(seg_nuc.shape[2]):
                 distances,_=kdtree.query([xinput, yinput, zinput], 3)
@@ -94,5 +119,5 @@ if __name__ == "__main__":
     # doit(train_folder, embryo_names)
     # dataset folder
     # train_folder = dict(root="dataset/train", has_label=True)
-    test_folder = dict(root="/home/jeff/ProjectCode/CellAtlas/DataSource/mem_labelled", is_nuc_labelled=True, is_mem_labelled=True)
+    test_folder = dict(root=r"F:\DataSource\mem_labelled", is_nuc_labelled=True, is_mem_labelled=True)
     data_pkl_loader(test_folder, embryo_names, max_times=max_times)
