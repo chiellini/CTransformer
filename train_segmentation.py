@@ -1,4 +1,3 @@
-
 # import other's package
 import numpy as np
 import argparse
@@ -7,6 +6,8 @@ import random
 import logging
 import setproctitle
 
+# # visualization
+# from torchviz import make_dot, make_dot_from_trace
 
 #  torch library
 import torch
@@ -15,7 +16,7 @@ import torch.backends.cudnn as cudnn
 from torch.utils.data import DataLoader
 
 # import user's package
-import para_config.parser as parser_log
+import para_config.parser as parser_pack
 from train_utils.show_train import Visualizer
 from train_utils import criterions
 import networks
@@ -24,13 +25,14 @@ from data_utils.sampler import CycleSampler
 from data_utils.data_util_func import init_fn
 from train_utils.criterions import mse_loss, generalized_dice_loss
 
-
 cudnn.benchmark = True  # let auto-tuner find the most efficient network (used in fixed network.)
 
 # set parameters
 this_parameters = argparse.ArgumentParser()
-this_parameters.add_argument('-cfg', '--cfg', default='TRAIN', required=True, type=str, help='Your detailed configuration of the network')
-this_parameters.add_argument('-gpu', '--gpu', default='0', type=str, required=True, help='Supprot one GPU & multiple GPUs.')
+this_parameters.add_argument('-cfg', '--cfg', default='TRAIN', required=True, type=str,
+                             help='Your detailed configuration of the network')
+this_parameters.add_argument('-gpu', '--gpu', default='0', type=str, required=True,
+                             help='Supprot one GPU & multiple GPUs.')
 # todo : are you kiding? default is equal to 1?
 this_parameters.add_argument('-batch_size', '--batch_size', default=1, type=int, help='Batch size')
 this_parameters.add_argument('-restore', '--restore', default='', type=str)
@@ -39,13 +41,15 @@ this_parameters.add_argument('--show_loss_freq', default=5, type=int, help="freq
 
 ## parse arguments
 this_args = this_parameters.parse_args()
-integrated_args = parser_log.ParserUse(this_args.cfg, log='train').add_args(this_args)
+integrated_args = parser_pack.ParserUse(this_args.cfg, log='train').add_args(this_args)
+integrated_args.gpu = str(integrated_args.gpu)
 
 path_cpkts = integrated_args.makedir()
 integrated_args.path_resume = os.path.join(path_cpkts, integrated_args.net, integrated_args.restore)
 
 if integrated_args.show_image_freq > 0 or integrated_args.show_loss_freq > 0:
     visualizer = Visualizer(1)
+
 
 def main():
     """
@@ -54,9 +58,9 @@ def main():
     """
     os.environ["CUDA_VISIBLE_DEVICES"] = integrated_args.gpu
 
-    #=====================================================
+    # =====================================================
     #   set seed for randomization
-    #=====================================================
+    # =====================================================
     random.seed(integrated_args.seed)
     np.random.seed(integrated_args.seed)
     torch.manual_seed(integrated_args.seed)
@@ -66,8 +70,11 @@ def main():
     #  construct network
     # =====================================================
     Network = getattr(networks, integrated_args.net)
-    this_network = Network(**integrated_args.net_params)
-    this_network = torch.nn.DataParallel(this_network).cuda()
+    this_model = Network(**integrated_args.net_params)
+
+    this_network = torch.nn.DataParallel(this_model).cuda()  # instance
+    print(this_model, this_network)
+    # make_dot(this_network,params=dict(this_model.named_parameters()))
     # todo : how to adjust?modify? Adam or SGD?
     this_optimizer = getattr(torch.optim, integrated_args.opt)(this_network.parameters(), **integrated_args.opt_params)
     this_criterion = getattr(criterions, integrated_args.criterion)
@@ -97,9 +104,10 @@ def main():
     train_set = datasets.MembPklTrainData(membrane_names=integrated_args.train_embryos,
                                           root=integrated_args.train_data_dir,
                                           mem_edt_threshold=integrated_args.edt_threshold,
-                                          max_times=integrated_args.max_times,is_nuc=integrated_args.is_nuc,
+                                          max_times=integrated_args.max_times,
+                                          is_labelled_nuc=integrated_args.is_labelled_nuc,
                                           transforms=integrated_args.train_transforms)
-    print(train_set)
+    # print(train_set)
     # train_set = Dataset()
     # 54 * 50 // 2 =
     num_iters = integrated_args.num_iters or (len(train_set) * integrated_args.num_epochs) // integrated_args.batch_size
@@ -115,10 +123,10 @@ def main():
         pin_memory=True,
         worker_init_fn=init_fn
     )
-    print('train loader length: ',len(train_loader))
-    #====================================================
+    print('train loader length: ', len(train_loader))
+    # ====================================================
     #  start training
-    #====================================================
+    # ====================================================
     torch.set_grad_enabled(True)
     enum_batches = len(train_set) / float(integrated_args.batch_size)  # number of epoches in each iteration
     for i, data in enumerate(train_loader, integrated_args.start_iter):
@@ -127,14 +135,16 @@ def main():
         epoch = int((i + 1) / enum_batches)
         setproctitle.setproctitle("Epoch: {}/{}".format(elapsed_bsize, integrated_args.num_epochs))  # set process name
 
-        #  adjust learning super parameters
+        # =========================================
+        #  adjust learning rate: hype parameters
+        # =========================================
         adjust_learning_rate(this_optimizer, epoch, integrated_args.num_epochs, integrated_args.opt_params.lr)
 
         #  go through the network
         print(data[0].shape)
         data = [t.cuda(non_blocking=True) for t in data]  # Set non_blocking for multiple GPUs
-        # todo : how to train? not yet add segnuc into network
-        raw_mem_prepocessed, labeled_mem_edt= data[:2]
+        # todo : how to train? not yet add seg nuc into network
+        raw_mem_prepocessed, labeled_mem_edt = data[:2]
         output_edt = this_network(raw_mem_prepocessed)
 
         #  get loss
@@ -143,25 +153,27 @@ def main():
 
         # todo : create your own lost func
         # if integrated_args.criterion_kwargs is not None:
-        loss_edt = mse_loss(output_edt, labeled_mem_edt, )
+        loss_edt = mse_loss(output_edt, labeled_mem_edt, )  # ?how to use criterion?
         loss = loss_edt
         # else:
         #     pass
-            # loss = criterion(output, target_distance)
+        # loss = criterion(output, target_distance)
 
         #  backward
         this_optimizer.zero_grad()
         loss.backward()
         this_optimizer.step()
 
-        #=============================================================
+        # =============================================================
         #   Show mmiddle results
         if integrated_args.show_image_freq > 0 and (i % integrated_args.show_image_freq) == 0:
-            image_dict = dict(Raw=raw_mem_prepocessed[0, 0, :, :, 60].float(), target_bin=labeled_mem_edt[0, 0, :, :, 60].float(),
+            image_dict = dict(Raw=raw_mem_prepocessed[0, 0, :, :, 60].float(),
+                              target_bin=labeled_mem_edt[0, 0, :, :, 60].float(),
                               output_bin=output_edt[0, 0, :, :, 60].float())
             visualizer.show_current_images(image_dict)
         if integrated_args.show_loss_freq > 0 and (i % integrated_args.show_loss_freq) == 0:
-            visualizer.plot_current_losses(progress_ratio=(i+1)/enum_batches, losses=dict(loss_bin=loss_edt.item(), loss=loss.item()))
+            visualizer.plot_current_losses(progress_ratio=(i + 1) / enum_batches,
+                                           losses=dict(loss_bin=loss_edt.item(), loss=loss.item()))
         # =============================================================
 
         #  save trained model
@@ -173,7 +185,7 @@ def main():
                 optim_dict=this_optimizer.state_dict()
             ), file_name)
 
-        logging.info("Iter {0:}, Epoch {1:.4f}, Loss {2:.7f}".format(i+1, (i+1)/enum_batches, loss.item()))
+        logging.info("Iter {0:}, Epoch {1:.4f}, Loss {2:.7f}".format(i + 1, (i + 1) / enum_batches, loss.item()))
 
     #  save the last model
     i = num_iters + integrated_args.start_iter
@@ -184,15 +196,16 @@ def main():
         optim_dict=this_optimizer.state_dict()
     ), file_name)
 
+
 def adjust_learning_rate(optimizer, epoch, MAX_EPOCHES, INIT_LR, power=0.9):  # find some training tricks
     for param_group in optimizer.param_groups:
-        random_coefficient=random.randint(0,99)
-        fluctuation_coefficient=100
-        if random_coefficient<99:
-            param_group['lr'] = round(INIT_LR * np.power( 1 - (epoch) / MAX_EPOCHES ,power),8)
+        random_coefficient = random.randint(0, 99)
+        fluctuation_coefficient = 10
+        if random_coefficient < 99:
+            param_group['lr'] = round(INIT_LR * np.power(1 - (epoch) / MAX_EPOCHES, power), 8)
         else:
-            param_group['lr'] = round(fluctuation_coefficient*INIT_LR * np.power(1 - (epoch) / MAX_EPOCHES, power), 8)
+            param_group['lr'] = round(fluctuation_coefficient * INIT_LR * np.power(1 - (epoch) / MAX_EPOCHES, power), 8)
+
 
 if __name__ == "__main__":
     main()
-

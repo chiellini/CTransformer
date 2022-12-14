@@ -162,7 +162,6 @@ class DMFNet(nn.Module):
             DMFUnit(conv_channels, 2*conv_channels, groups=groups, stride=2, norm=norm, dilation=[1, 2, 3]),
             DMFUnit(2*conv_channels, 2*conv_channels, groups=groups, stride=1, norm=norm, dilation=[1, 2, 3]),
             DMFUnit(2*conv_channels, 2*conv_channels, groups=groups, stride=1, norm=norm, dilation=[1, 2, 3])
-
         )
         self.encoder_block3 = nn.Sequential(
             MFUnit(num_in=2*conv_channels, num_out=3*conv_channels, groups=groups, stride=2, norm=norm),
