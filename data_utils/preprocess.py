@@ -16,7 +16,7 @@ import multiprocessing as mp
 # from utils.data_io import nib_load, normalize3d, pkl_save
 
 
-def nii_to_pkl(embryo_path, is_nuc_labelled=True, is_mem_labelled=True, max_time=None):
+def nii_to_pkl(embryo_path, is_nuc_labelled=True, is_calculating_pixel_to_nuc=True,is_mem_labelled=True, max_time=None):
     #  build pkl folder
     pkl_folder = os.path.join(embryo_path, "PklFile")
     if not os.path.isdir(pkl_folder):
@@ -50,12 +50,15 @@ def nii_to_pkl(embryo_path, is_nuc_labelled=True, is_mem_labelled=True, max_time
         config_this={}
         config_this['raw_memb']=raw_memb
         config_this['raw_nuc']=raw_nuc
-        config_this['seg_memb_path']=seg_memb_list[i]
-        config_this['seg_cell_path']=seg_cell_list[i]
-        config_this['seg_nuc_path']=seg_nuc_list[i]
+        if is_mem_labelled:
+            config_this['seg_memb_path']=seg_memb_list[i]
+            config_this['seg_cell_path']=seg_cell_list[i]
+        if is_nuc_labelled:
+            config_this['seg_nuc_path']=seg_nuc_list[i]
         config_this['pickle_file_path']=pickle_file_path
         config_this['is_mem_labelled']=is_mem_labelled
         config_this['is_nuc_labelled']=is_nuc_labelled
+        config_this['is_calculating_pixel_to_nuc']=is_calculating_pixel_to_nuc
         configs.append(config_this.copy())
 
     for idx_,_ in enumerate(tqdm(mpPool.imap_unordered(converting_pkl,configs),total=len(raw_memb_list),desc='multiple processing nii to pkl')):
@@ -66,8 +69,8 @@ def nii_to_pkl(embryo_path, is_nuc_labelled=True, is_mem_labelled=True, max_time
 
 
 def converting_pkl(config_this):
-    print('working on ',config_this['seg_memb_path'],config_this['pickle_file_path'],config_this['is_mem_labelled'],config_this['is_nuc_labelled'])
-    if config_this['is_mem_labelled'] and config_this['is_nuc_labelled']:
+    # print('working on ',config_this['seg_memb_path'],config_this['pickle_file_path'],config_this['is_mem_labelled'],config_this['is_nuc_labelled'],config_this['is_calculating_pixel_to_nuc'])
+    if config_this['is_mem_labelled'] and config_this['is_nuc_labelled'] and config_this['is_calculating_pixel_to_nuc']:
         seg_memb = nib.load(config_this['seg_memb_path']).get_data()
         seg_cell = nib.load(config_this['seg_cell_path']).get_data()
         seg_nuc = nib.load(config_this['seg_nuc_path']).get_data()
@@ -75,7 +78,14 @@ def converting_pkl(config_this):
         with open(config_this['pickle_file_path'], 'wb') as fp:
             pkl_dump(dict(raw_memb=config_this['raw_memb'], raw_nuc=config_this['raw_nuc'], nuc_distance=nuc_distance,
                           seg_nuc=seg_nuc, seg_memb=seg_memb, seg_cell=seg_cell), fp)
-    elif config_this['is_nuc_labelled']: # no labelled membrane
+    elif config_this['is_mem_labelled'] and config_this['is_nuc_labelled'] and not config_this['is_calculating_pixel_to_nuc']:
+        seg_memb = nib.load(config_this['seg_memb_path']).get_data()
+        seg_cell = nib.load(config_this['seg_cell_path']).get_data()
+        seg_nuc = nib.load(config_this['seg_nuc_path']).get_data()
+        with open(config_this['pickle_file_path'], 'wb') as fp:
+            pkl_dump(dict(raw_memb=config_this['raw_memb'], raw_nuc=config_this['raw_nuc'],
+                          seg_nuc=seg_nuc, seg_memb=seg_memb, seg_cell=seg_cell), fp)
+    elif config_this['is_nuc_labelled'] and not config_this['is_calculating_pixel_to_nuc'] : # no labelled membrane
         seg_nuc = nib.load(config_this['seg_nuc_path']).get_data()
         with open(config_this['pickle_file_path'], 'wb') as fp:
             pkl_dump(dict(raw_memb=config_this['raw_memb'], raw_nuc=config_this['raw_nuc'], seg_nuc=seg_nuc), fp)
@@ -103,23 +113,29 @@ def generate_pixel_distance_to_nuc(seg_nuc):
 
 def data_pkl_loader(pkl_attributes, embryo_names=None, max_times=None):
     #  get embryo list
-    root, is_nuc_labelled, is_mem_labelled = pkl_attributes["root"], pkl_attributes['is_nuc_labelled'], pkl_attributes[
-        "is_mem_labelled"]
+    root, is_nuc_labelled, is_mem_labelled,is_calculating_pixel_to_nuc= pkl_attributes["root"], pkl_attributes['is_nuc_labelled'], \
+                                                                        pkl_attributes["is_mem_labelled"],pkl_attributes['is_calculating_pixel_to_nuc']
     # if embryo_names is None:
     #     embryo_names = [name for name in os.listdir(root) if os.listdir(os.path.join(root, name))]
     for i_embryo, embryo_name in enumerate(embryo_names):
-        nii_to_pkl(os.path.join(root, embryo_name), is_nuc_labelled, is_mem_labelled, max_times[i_embryo])
+        nii_to_pkl(os.path.join(root, embryo_name), is_nuc_labelled, is_calculating_pixel_to_nuc,is_mem_labelled, max_times[i_embryo])
 
 
 if __name__ == "__main__":
-    # ------------------saving nii.gz to a pkl file--------------------------------------------------------
-    # embryo_names = ["191108plc1p1", "200109plc1p1", "200113plc1p2", "200113plc1p3", "200322plc1p2", "200323plc1p1", "200326plc1p3", "200326plc1p4"]
-    # max_times = [205, 205, 255, 195, 195, 185, 220, 195]
-    embryo_names = ["170614plc1p1", "170704plc1p1"]
-    max_times = [150, 150]
-    # doit(train_folder, embryo_names)
+    # # ------------------saving nii.gz to a pkl file--------------------------------------------------------
+    # # embryo_names = ["191108plc1p1", "200109plc1p1", "200113plc1p2", "200113plc1p3", "200322plc1p2", "200323plc1p1", "200326plc1p3", "200326plc1p4"]
+    # # max_times = [205, 205, 255, 195, 195, 185, 220, 195]
+    # embryo_names = ["170614plc1p1", "170704plc1p1"]
+    # max_times = [150, 150]
+    # # dataset folder
+    # # save the mem labelled data to disk because of maybe i need to take it home
+    # test_folder = dict(root=r"F:\DataSource\mem_labelled", is_nuc_labelled=True, is_mem_labelled=True,is_calculating_pixel_to_nuc=True)
+    # data_pkl_loader(test_folder, embryo_names, max_times=max_times)
+    # # ----------------------------------------------------------------------------------------------------
+
+    embryo_names = ["221017plc1p2"]
+    max_times = [240]
     # dataset folder
-    # train_folder = dict(root="dataset/train", has_label=True)
-    test_folder = dict(root=r"F:\DataSource\mem_labelled", is_nuc_labelled=True, is_mem_labelled=True)
-    data_pkl_loader(test_folder, embryo_names, max_times=max_times)
-    # ----------------------------------------------------------------------------------------------------
+    # save the mem labelled data to disk because of maybe i need to take it home
+    pkl_params = dict(root=r"D:\ProjectData\AllDataPacked", is_nuc_labelled=True, is_mem_labelled=False, is_calculating_pixel_to_nuc=False)
+    data_pkl_loader(pkl_params, embryo_names, max_times=max_times)
