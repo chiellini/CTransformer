@@ -112,6 +112,7 @@ def data_pkl_loader(pkl_attributes, embryo_names=None, max_times=None):
 
 
 if __name__ == "__main__":
+    # ------------------saving nii.gz to a pkl file--------------------------------------------------------
     # embryo_names = ["191108plc1p1", "200109plc1p1", "200113plc1p2", "200113plc1p3", "200322plc1p2", "200323plc1p1", "200326plc1p3", "200326plc1p4"]
     # max_times = [205, 205, 255, 195, 195, 185, 220, 195]
     embryo_names = ["170614plc1p1", "170704plc1p1"]
@@ -121,3 +122,4 @@ if __name__ == "__main__":
     # train_folder = dict(root="dataset/train", has_label=True)
     test_folder = dict(root=r"F:\DataSource\mem_labelled", is_nuc_labelled=True, is_mem_labelled=True)
     data_pkl_loader(test_folder, embryo_names, max_times=max_times)
+    # ----------------------------------------------------------------------------------------------------

@@ -7,7 +7,7 @@ import shutil
 import numpy as np
 import pandas as pd
 import nibabel as nib
-
+import io
 
 #==============================================
 #  read files
@@ -17,6 +17,13 @@ def nib_load(file_name):
     if not os.path.exists(file_name):
         raise IOError("Cannot find file {}".format(file_name))
     return nib.load(file_name).get_data()
+
+def read_original_cd_file(cd_file_path):
+    df_nuc_tmp = pd.read_csv(cd_file_path, lineterminator="\n")
+    df_nuc=pd.DataFrame(columns=['cell','time','x','y','z'])
+    df_nuc[['cell','time','x','y','z']]=df_nuc_tmp[['cell','time','x','y','z']]
+    df_nuc = df_nuc.astype({"x":float, "y":float, "z":float, "time":int})
+    return df_nuc
 
 def read_new_cd(cd_file):
     df_nuc = pd.read_csv(cd_file, lineterminator="\n")
