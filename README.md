@@ -17,6 +17,12 @@ Use spatial and temporal information of 2D C. elegans images stacks to push the 
   * [ ] build a training(labelled) dataset - guoye is contacting 
   * [ ] label a later cell-stage embryo as validation
   * [ ] validate on existing latest embryo (170704plc1p2_135_segCell.nii.gz)
+* [ ] Criterion (Loss function)
+  * [ ] only membrane edt regression
+  * [ ] only membrane multiple class classification
+  * [ ] both membrane and nuclei edt regression
+  * [ ] both membrane and nuclei edt multiple class classification
+  * [ ] 3 loss part: membrane, nuclei edt, avearage distance from pixel to nearest 3 nuclei
     
 ## Super-resolution Images Generation(label-free prediction)
 * [ ] petral: OT-CycleGAN
