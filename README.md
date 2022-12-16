@@ -18,7 +18,7 @@ Use spatial and temporal information of 2D C. elegans images stacks to push the 
   * [ ] label a later cell-stage embryo as validation
   * [ ] validate on existing latest embryo (170704plc1p2_135_segCell.nii.gz)
 * [ ] Criterion (Loss function)
-  * [ ] only membrane edt regression
+  * [X] only membrane edt regression
   * [ ] only membrane multiple class classification
   * [ ] both membrane and nuclei edt regression
   * [ ] both membrane and nuclei edt multiple class classification

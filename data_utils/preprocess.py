@@ -78,6 +78,13 @@ def converting_pkl(config_this):
         with open(config_this['pickle_file_path'], 'wb') as fp:
             pkl_dump(dict(raw_memb=config_this['raw_memb'], raw_nuc=config_this['raw_nuc'], nuc_distance=nuc_distance,
                           seg_nuc=seg_nuc, seg_memb=seg_memb, seg_cell=seg_cell), fp)
+    elif not config_this['is_mem_labelled'] and config_this['is_nuc_labelled'] and config_this['is_calculating_pixel_to_nuc']:
+        # seg_cell = nib.load(config_this['seg_cell_path']).get_data()
+        seg_nuc = nib.load(config_this['seg_nuc_path']).get_data()
+        nuc_distance = generate_pixel_distance_to_nuc(seg_nuc)
+        with open(config_this['pickle_file_path'], 'wb') as fp:
+            pkl_dump(dict(raw_memb=config_this['raw_memb'], raw_nuc=config_this['raw_nuc'], nuc_distance=nuc_distance,
+                          seg_nuc=seg_nuc), fp)
     elif config_this['is_mem_labelled'] and config_this['is_nuc_labelled'] and not config_this['is_calculating_pixel_to_nuc']:
         seg_memb = nib.load(config_this['seg_memb_path']).get_data()
         seg_cell = nib.load(config_this['seg_cell_path']).get_data()
@@ -137,5 +144,5 @@ if __name__ == "__main__":
     max_times = [240]
     # dataset folder
     # save the mem labelled data to disk because of maybe i need to take it home
-    pkl_params = dict(root=r"D:\ProjectData\AllDataPacked", is_nuc_labelled=True, is_mem_labelled=False, is_calculating_pixel_to_nuc=False)
+    pkl_params = dict(root=r"D:\ProjectData\AllDataPacked", is_nuc_labelled=True, is_mem_labelled=False, is_calculating_pixel_to_nuc=True)
     data_pkl_loader(pkl_params, embryo_names, max_times=max_times)

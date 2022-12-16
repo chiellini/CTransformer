@@ -176,10 +176,10 @@ def stack_memb_slices(para):
 def save_nuc_seg(para):
     [embryo_name, name_dict, pd_lineage, tp, raw_size, out_size, out_res, dif_res, save_folder] = para
 
-    zoom_ratio = [y / x for x, y in zip(raw_size, out_size)]
+    zoom_ratio = [y / x for x, y in zip(raw_size, out_size)] # raw and out size is x, y , z
     tp_lineage = pd_lineage[pd_lineage["time"] == tp]
-    tp_lineage.loc[:, "x"] = (tp_lineage["x"] * zoom_ratio[0]).astype(np.int16)
-    tp_lineage.loc[:, "y"] = (np.floor(tp_lineage["y"] * zoom_ratio[1])).astype(np.int16)
+    tp_lineage.loc[:, "x"] = (tp_lineage["x"] * zoom_ratio[1]).astype(np.int16) # the 'x' in cd file is the y in input and output
+    tp_lineage.loc[:, "y"] = (np.floor(tp_lineage["y"] * zoom_ratio[0])).astype(np.int16) # the 'y' in cd file is the x in the input and output
     tp_lineage.loc[:, "z"] = (out_size[2] - np.floor(tp_lineage["z"] * (zoom_ratio[2] / dif_res))).astype(np.int16)
 
     # !!!! x <--> y
