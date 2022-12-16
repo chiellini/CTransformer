@@ -18,19 +18,20 @@ Use spatial and temporal information of 2D C. elegans images stacks to push the 
   * [ ] label a later cell-stage embryo as validation
   * [ ] validate on existing latest embryo (170704plc1p2_135_segCell.nii.gz)
     
-[ ] Super-resolution Images Generation(label-free prediction)
-  [ ] petral: OT-CycleGAN
-    [*] environment setup
-    [*] run test
-    [ ] run on our microscopy data(format the data)
-  [ ] FNet
-  [ ] pix2pix
-  [ ] CycleGAN
+## Super-resolution Images Generation(label-free prediction)
+* [ ] petral: OT-CycleGAN
+  * [X] environment setup
+  * [X] run test
+  * [ ] run on our microscopy data(format the data)
+* [ ] FNet
+* [ ] pix2pix
+* [ ] CycleGAN
 
-[ ] Old Confocal Images Segmentation and Morphological Analysis(CMap - 12 embryos to 550-cell stage)
-  [*] re-generate volume, surface area, contact surface area with Alpha shape model
-  [ ] generate volume, surface, and contact statistical csv file
-  [ ] generate nucLoc.csv, lifespan*cells.txt and GUI data
+## Old Confocal Images Segmentation and Morphological Analysis
+(CMap - 12 embryos to 550-cell stage, CShaper - compressed embryos to 350-cell stage)
+* [X] re-generate volume, surface area, contact surface area with Alpha shape model
+* [ ] generate volume, surface, and contact statistical csv file
+* [ ] generate nucLoc.csv, lifespan*cells.txt and GUI data
   
 
 # SOME USELESS
