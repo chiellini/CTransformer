@@ -2,21 +2,21 @@
 Use spatial and temporal information of 2D C. elegans images stacks to push the more accurate cell segmentation and track to 550-cell stage.
 # TODO list
 
-[ ] New Confocal Images Segmentation
-  [ ] Different Network Structure
-    [*] DMFNet - 1.9 million parameters
-    [ ] V-net - 66 million parameters
-    [ ] 3DUnet - 700 million parameters
-    [ ] StarDist - waiting to study
-    [ ] automatically selecting network model
-  [ ] Add Input Channel
-    [*] raw nuc (green) channel
-    [*] average distance from each pixel to its nearest 3 nuclei
-    [ ] other potential biological or physical constrainst
-  [ ] Validation
-    [ ] build a training(labelled) dataset - guoye is contacting 
-    [ ] label a later cell-stage embryo as validation
-    [ ] validate on existing latest embryo (170704plc1p2_135_segCell.nii.gz)
+## New Confocal Images Segmentation
+* [ ] Different Network Structure
+  * [X] DMFNet - 1.9 million parameters
+  * [ ] V-net - 66 million parameters
+  * [ ] 3DUnet - 700 million parameters
+  * [ ] StarDist - waiting to study
+  * [ ] automatically selecting network model
+* [ ] Add Input Channel
+  * [x] raw nuc (green) channel
+  * [x] average distance from each pixel to its nearest 3 nuclei
+  * [ ] other potential biological or physical constrainst
+* [ ] Validation
+  * [ ] build a training(labelled) dataset - guoye is contacting 
+  * [ ] label a later cell-stage embryo as validation
+  * [ ] validate on existing latest embryo (170704plc1p2_135_segCell.nii.gz)
     
 [ ] Super-resolution Images Generation(label-free prediction)
   [ ] petral: OT-CycleGAN
