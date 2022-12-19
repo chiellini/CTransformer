@@ -5,12 +5,11 @@ import torch
 from torch.utils.data import Dataset
 import pickle
 
-
 # import user defined
 from .data_util_func import get_all_stack
 from .transforms import Compose, RandCrop, RandomFlip, NumpyType, RandomRotation, Pad, Resize, ContourEDT, \
     RandomIntensityChange
-from .augmentations import contour_distance, contour_distance_outside_negative
+from .augmentations import contour_distance, contour_distance_for_nuc_and_mem
 
 
 # =======================================
@@ -18,9 +17,13 @@ from .augmentations import contour_distance, contour_distance_outside_negative
 # =======================================
 #   data format: dict([raw_memb, raw_nuc, seg_nuc, 'seg_memb, seg_cell'])
 class MembPklTrainData(Dataset):
-    def __init__(self, membrane_names, root="DataSource", for_train=True, mem_edt_threshold=15, nuc_edt_threshold=15,
-                 is_labelled_memb=True,
-                 transforms=None, suffix="*.pkl", max_times=None, is_labelled_nuc=False,is_pixel_to_nuc_dis=False):
+    """
+    not to include different groundtruth here
+    """
+
+    def __init__(self, membrane_names, root="DataSource", for_train=True, mem_edt_threshold=15,
+                 is_input_nuc_channel=False,
+                 transforms=None, suffix="*.pkl", max_times=None, is_input_pixel_to_nuc_dis=False):
         """
 
         :param membrane_names:
@@ -37,11 +40,10 @@ class MembPklTrainData(Dataset):
         self.paths = get_all_stack(root, membrane_names, suffix=suffix, max_times=max_times)
         self.file_names = [os.path.basename(path).split(".")[0] for path in self.paths]
         self.for_train = for_train
-        self.is_labelled_nuc = is_labelled_nuc
-        self.is_pixel_to_nuc_dis=is_pixel_to_nuc_dis
-        self.nuc_edt_threshold = nuc_edt_threshold
+        self.is_input_nuc_channel = is_input_nuc_channel
+        self.is_input_pixel_to_nuc_dis = is_input_pixel_to_nuc_dis
         self.mem_edt_threshold = mem_edt_threshold
-        self.is_labelled_memb = is_labelled_memb
+        # self.is_labelled_memb = is_labelled_memb
         self.transforms = eval(transforms or "Identity()")  #
         self.size = self.get_size()
 
@@ -50,38 +52,47 @@ class MembPklTrainData(Dataset):
         with open(self.paths[item], 'rb') as fp:
             loaded_dict = pickle.load(fp)  # Choose whether to need nucleus stack
 
-        # todo: seg nucleus?
-        if self.is_pixel_to_nuc_dis and self.is_labelled_memb and self.is_labelled_nuc:
+        # seg memb must exist, otherwise what to train????
+        if self.is_input_pixel_to_nuc_dis and self.is_input_nuc_channel:
             # -----------------groudtruth-------------------------
-            edt_nuc = contour_distance(loaded_dict["seg_nuc"], d_threshold=self.nuc_edt_threshold)
+            # edt_nuc = contour_distance(loaded_dict["seg_nuc"], d_threshold=self.nuc_edt_threshold)
             edt_memb = contour_distance(loaded_dict["seg_memb"], d_threshold=self.mem_edt_threshold)
             # -----------------data input------------------------
-            raw_memb, raw_nuc, seg_memb, seg_nuc = self.transforms(
-                [loaded_dict["raw_memb"], loaded_dict["raw_nuc"], loaded_dict['nuc_distance'],edt_memb, edt_nuc],
-                stack_name)
-            raw_memb, raw_nuc, seg_memb, seg_nuc = self.volume2tensor([raw_memb, raw_nuc, seg_memb, seg_nuc],
-                                                                      dim_order=[2, 0, 1])
-            return raw_memb, raw_nuc, seg_memb, seg_nuc
-        elif self.is_labelled_memb and self.is_labelled_nuc:
+            raw_memb, raw_nuc, raw_pixel_to_nuc_dis, seg_edt_memb = self.transforms(
+                [loaded_dict["raw_memb"], loaded_dict["raw_nuc"], loaded_dict['nuc_distance'], edt_memb], stack_name)
+            raw_image_2channel = np.stack([raw_memb, raw_nuc, raw_pixel_to_nuc_dis],
+                                          axis=0)  # [Channel, Height(x), Width(y),Depth(z)] : 3, 205, 285, 134
+            x_raw_image = self.volume2tensor(raw_image_2channel, add_channel=False,
+                                             dim_order=[0, 3, 1, 2])  # [ Channel, Depth, Height, Width]
+            seg_edt_memb_nuc = self.volume2tensor(seg_edt_memb, add_channel=True, dim_order=[2, 0, 1])
+            return x_raw_image, seg_edt_memb_nuc
+        elif self.is_input_nuc_channel:
             # todo: use different edt_threshold for raw mem, seg mem, and seg nuc?
-            edt_nuc = contour_distance(loaded_dict["seg_nuc"], d_threshold=self.nuc_edt_threshold)
             edt_memb = contour_distance(loaded_dict["seg_memb"], d_threshold=self.mem_edt_threshold)
-            raw_memb, raw_nuc,seg_memb,seg_nuc = self.transforms([loaded_dict["raw_memb"], loaded_dict["raw_nuc"],edt_memb,edt_nuc],
-                                                    stack_name)
-            raw_memb, raw_nuc,seg_memb,seg_nuc = self.volume2tensor([raw_memb, raw_nuc,seg_memb,seg_nuc], dim_order=[2, 0, 1])
-            return raw_memb, raw_nuc,seg_memb,seg_nuc
-        elif not self.is_labelled_memb and self.is_labelled_nuc:
-            edt_nuc = contour_distance(loaded_dict["seg_nuc"], d_threshold=self.nuc_edt_threshold)
-            raw_memb, raw_nuc,seg_nuc = self.transforms([loaded_dict["raw_memb"],loaded_dict["raw_nuc"], edt_nuc], stack_name)
-            raw_memb, raw_nuc,seg_nuc  = self.volume2tensor([raw_memb, raw_nuc,seg_nuc], dim_order=[2, 0, 1])
-            return raw_memb, raw_nuc,seg_nuc
-        elif self.is_labelled_memb and not self.is_labelled_nuc:
+            raw_memb, raw_nuc, seg_edt_memb = self.transforms(
+                [loaded_dict["raw_memb"], loaded_dict["raw_nuc"], edt_memb], stack_name)
+            raw_image_2channel = np.stack([raw_memb, raw_nuc],
+                                          axis=0)  # [Channel, Height(x), Width(y),Depth(z)] : 2, 205, 285, 134
+            x_raw_image = self.volume2tensor(raw_image_2channel, add_channel=False,
+                                             dim_order=[0, 3, 1, 2])  # [Channel, Depth, Height, Width]
+            seg_edt_memb_nuc = self.volume2tensor(seg_edt_memb, add_channel=True, dim_order=[2, 0, 1])
+            # print('raw_image_2channel  ', type(raw_image_2channel),raw_image_2channel.shape)
+            # print('input raw image 2 channel [Channel, Depth, Height, Width] ', type(x_raw_image),x_raw_image.shape)
+            # print('labelled image edt [Channel, Depth, Height, Width]',type(seg_edt_memb_nuc),seg_edt_memb_nuc.shape)
+            return x_raw_image, seg_edt_memb_nuc
+        # elif not self.is_labelled_memb and self.is_input_nuc_channel:
+        #     edt_nuc = contour_distance(loaded_dict["seg_nuc"], d_threshold=self.nuc_edt_threshold)
+        #     raw_memb, raw_nuc, seg_nuc = self.transforms([loaded_dict["raw_memb"], loaded_dict["raw_nuc"], edt_nuc],
+        #                                                  stack_name)
+        #     raw_memb, raw_nuc, seg_nuc = self.volume2tensor([raw_memb, raw_nuc, seg_nuc], dim_order=[2, 0, 1])
+        #     return raw_memb, raw_nuc, seg_nuc
+        elif not self.is_input_nuc_channel:
             print('--getting edt of raw mem and labeled grouptruth--', item, stack_name)
             seg_memb = contour_distance(loaded_dict["seg_memb"], d_threshold=self.mem_edt_threshold)
             raw_memb, seg_memb = self.transforms([loaded_dict["raw_memb"], seg_memb], stack_name)
             # print(self.transforms)
             # print(raw_mem,seg_mem)
-            raw_memb, seg_memb= self.volume2tensor([raw_memb, seg_memb], dim_order=[2, 0, 1])
+            raw_memb, seg_memb = self.volume2tensor([raw_memb, seg_memb], dim_order=[2, 0, 1])
             return raw_memb, seg_memb
 
         # ==================================== add time information =======================
@@ -94,9 +105,7 @@ class MembPklTrainData(Dataset):
         # else:
         #     return raw, seg_nuc
 
-
-
-    def volume2tensor(self, volumes0, dim_order=None):
+    def volume2tensor(self, volumes0, add_channel=True, dim_order=None):
 
         '''
 
@@ -107,9 +116,14 @@ class MembPklTrainData(Dataset):
         volumes = volumes0 if isinstance(volumes0, list) else [volumes0]
         outputs = []
         for volume in volumes:
-            # add one axis, 1D=>2D
-            volume = volume.transpose(dim_order)[np.newaxis, ...]
+            # add one axis, 3D=>4D add channel
+            if add_channel:
+                volume = volume.transpose(dim_order)[np.newaxis, ...]  # add a batch size dimension here
+            else:
+                volume = volume.transpose(dim_order)
+            # print(volume.shape)
             volume = np.ascontiguousarray(volume)  #
+            # print(volume.shape)
             volume = torch.from_numpy(volume)
             outputs.append(volume)
 
@@ -141,3 +155,60 @@ class MembPklTrainData(Dataset):
     #         out_batch = [torch.stack(tuple(v)) for v in zip(*batch)]
     #
     #     return out_batch
+
+
+# =======================================
+#  Import membrane datasets
+# =======================================
+#   data format: dict([raw_memb, raw_nuc, seg_nuc, 'seg_memb, seg_cell'])
+class MemNucEdtTrainData(MembPklTrainData):
+    """
+    include different groundtruth here
+    """
+
+    def __init__(self, membrane_names, root="DataSource", for_train=True, mem_edt_threshold=15, nuc_edt_threshold=15,
+                 is_input_pixel_to_nuc_dis=False,
+                 transforms=None, suffix="*.pkl", max_times=None):
+        super().__init__(membrane_names, root, for_train, mem_edt_threshold, transforms, suffix, max_times,
+                         is_input_pixel_to_nuc_dis)
+        self.nuc_edt_threshold = nuc_edt_threshold
+
+    def __getitem__(self, item):
+        stack_name = self.file_names[item]
+        with open(self.paths[item], 'rb') as fp:
+            loaded_dict = pickle.load(fp)  # Choose whether to need nucleus stack
+
+        if self.is_input_pixel_to_nuc_dis:
+            # -----------------groudtruth-------------------------
+            edt_memb_nuc = contour_distance_for_nuc_and_mem(loaded_dict["seg_memb"], loaded_dict["seg_nuc"],
+                                                            mem_edt_threshold=self.mem_edt_threshold,
+                                                            nuc_edt_threshold=self.nuc_edt_threshold)
+            # -----------------data input------------------------
+            raw_memb, raw_nuc, raw_pixel_to_nuc_dis, seg_edt_memb_nuc = self.transforms(
+                [loaded_dict["raw_memb"], loaded_dict["raw_nuc"], loaded_dict['nuc_distance'], edt_memb_nuc],
+                stack_name)
+            raw_image_3channel = np.stack([raw_memb, raw_nuc, raw_pixel_to_nuc_dis],
+                                          axis=0)  # [Channel, Height(x), Width(y),Depth(z)] : 3, 205, 285, 134
+            x_raw_image = self.volume2tensor(raw_image_3channel, add_channel=False,
+                                             dim_order=[0, 3, 1, 2])  # [Batch Size, Channel, Depth, Height, Width]
+            seg_edt_memb_nuc = self.volume2tensor(seg_edt_memb_nuc, add_channel=True, dim_order=[2, 0, 1])
+            # print('raw_image_2channel  ', type(raw_image_2channel),raw_image_2channel.shape)
+            # print('input raw image 2 channel [Channel, Depth, Height, Width] ', type(x_raw_image),x_raw_image.shape)
+            # print('labelled image edt [Channel, Depth, Height, Width]',type(seg_edt_memb_nuc),seg_edt_memb_nuc.shape)
+            return x_raw_image, seg_edt_memb_nuc
+        elif not self.is_input_pixel_to_nuc_dis:
+            edt_memb_nuc = contour_distance_for_nuc_and_mem(loaded_dict["seg_memb"], loaded_dict["seg_nuc"],
+                                                            mem_edt_threshold=self.mem_edt_threshold,
+                                                            nuc_edt_threshold=self.nuc_edt_threshold)
+            raw_memb, raw_nuc, seg_edt_memb_nuc = self.transforms(
+                [loaded_dict["raw_memb"], loaded_dict["raw_nuc"], edt_memb_nuc], stack_name)
+            raw_image_2channel = np.stack([raw_memb, raw_nuc],
+                                          axis=0)  # [Channel, Height(x), Width(y),Depth(z)] : 2, 205, 285, 134
+            x_raw_image = self.volume2tensor(raw_image_2channel, add_channel=False,
+                                             dim_order=[0, 3, 1, 2])  # [Batch Size, Channel, Depth, Height, Width]
+            seg_edt_memb_nuc = self.volume2tensor(seg_edt_memb_nuc, add_channel=True, dim_order=[2, 0, 1])
+            # print('raw_image_2channel  ', type(raw_image_2channel),raw_image_2channel.shape)
+            # print('input raw image 2 channel [Channel, Depth, Height, Width] ', type(x_raw_image),x_raw_image.shape)
+            # print('labelled image edt [Channel, Depth, Height, Width]',type(seg_edt_memb_nuc),seg_edt_memb_nuc.shape)
+            return x_raw_image, seg_edt_memb_nuc
+

@@ -375,6 +375,7 @@ class NumpyType(Base):
         self.types = types
 
     def tf(self, image, image_name,k=0):
+        # print('image as numpy type, ', self.types[k])
         return image.astype(self.types[k])  #
 
     def __str__(self):
@@ -385,6 +386,7 @@ class NumpyType(Base):
 # ================ execute a list of subclass (augmentation transformation) of Identity(Base)==========
 class Compose(Base):
     """
+    raw data augmentation sequence
     #=================================================
     #   Compose different operations.
     #=================================================
@@ -397,7 +399,7 @@ class Compose(Base):
 
     def sample(self, *shape):
         for op in self.ops:
-            print('Composing func sample ', op)
+            # print('Composing func sample ', op)
             shape = op.sample(*shape)
 
     def tf(self, image, image_name,k=0):
@@ -406,14 +408,16 @@ class Compose(Base):
         #    img = img.numpy()
 
         for op in self.ops:
-            print('========>>>>>>>')
-            print('Transformation of ', op)
-            print('input image shape',image.shape, ' type: ', type(image))
-            print('embryo name',image_name)
-            print('k value:',k)
+            # print('========>>>>>>>')
+            # print('Transformation of ', op)
+            # print('input image shape',image.shape, ' type: ', type(image))
+            # print('embryo name',image_name)
+            # print('k value:',k)
+
             image = op.tf(image, image_name,k) # do not use op(img) here
-            print('output image shape',image.shape, ' type: ', type(image))
-            print('===============')
+
+            # print('output image shape',image.shape, ' type: ', type(image))
+            # print('===============')
 
 
         #if is_tensor:

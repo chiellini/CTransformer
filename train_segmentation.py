@@ -34,7 +34,6 @@ this_parameters.add_argument('-cfg', '--cfg', default='TRAIN', required=True, ty
 this_parameters.add_argument('-gpu', '--gpu', default='0', type=str, required=True,
                              help='Supprot one GPU & multiple GPUs.')
 # todo : are you kiding? default is equal to 1?
-this_parameters.add_argument('-batch_size', '--batch_size', default=1, type=int, help='Batch size')
 this_parameters.add_argument('-restore', '--restore', default='', type=str)
 this_parameters.add_argument('--show_image_freq', default=20, type=int, help="frequency of showing MembAndNuc")
 this_parameters.add_argument('--show_loss_freq', default=5, type=int, help="frequency of showing loss")
@@ -73,7 +72,7 @@ def main():
     this_model = Network(**integrated_args.net_params)
 
     this_network = torch.nn.DataParallel(this_model).cuda()  # instance
-    print(this_model, this_network)
+    # print(this_model, this_network)
     # make_dot(this_network,params=dict(this_model.named_parameters()))
     # todo : how to adjust?modify? Adam or SGD?
     this_optimizer = getattr(torch.optim, integrated_args.opt)(this_network.parameters(), **integrated_args.opt_params)
@@ -103,9 +102,12 @@ def main():
     # =====================================================
     train_set = datasets.MembPklTrainData(membrane_names=integrated_args.train_embryos,
                                           root=integrated_args.train_data_dir,
-                                          mem_edt_threshold=integrated_args.edt_threshold,
+                                          nuc_edt_threshold=integrated_args.nuc_edt_threshold,
+                                          mem_edt_threshold=integrated_args.mem_edt_threshold,
                                           max_times=integrated_args.max_times,
                                           is_labelled_nuc=integrated_args.is_labelled_nuc,
+                                          # under training, membrane labelled is neccessary
+                                          is_input_pixel_to_nuc_dis=integrated_args.is_input_pixel_to_nuc_dis,
                                           transforms=integrated_args.train_transforms)
     # print(train_set)
     # train_set = Dataset()
@@ -114,6 +116,7 @@ def main():
     num_iters -= integrated_args.start_iter
     # how to iterazie the training data, random or follow order?
     train_sampler = CycleSampler(len(train_set), num_iters * integrated_args.batch_size)
+    print('batch_size ::::',integrated_args.batch_size)
     train_loader = DataLoader(
         dataset=train_set,
         batch_size=integrated_args.batch_size,
@@ -128,7 +131,7 @@ def main():
     #  start training
     # ====================================================
     torch.set_grad_enabled(True)
-    enum_batches = len(train_set) / float(integrated_args.batch_size)  # number of epoches in each iteration
+    enum_batches = len(train_set) / float(integrated_args.batch_size)  # number of iteration in each epoch
     for i, data in enumerate(train_loader, integrated_args.start_iter):
         #  record process
         elapsed_bsize = int(i / enum_batches) + 1
@@ -141,11 +144,14 @@ def main():
         adjust_learning_rate(this_optimizer, epoch, integrated_args.num_epochs, integrated_args.opt_params.lr)
 
         #  go through the network
-        print(data[0].shape)
+        # print(len(data),data[0].shape,data[1].shape)
         data = [t.cuda(non_blocking=True) for t in data]  # Set non_blocking for multiple GPUs
         # todo : how to train? not yet add seg nuc into network
-        raw_mem_prepocessed, labeled_mem_edt = data[:2]
-        output_edt = this_network(raw_mem_prepocessed)
+        # assert integrated_args.is_mem
+        raw_mem_nuc_transformed, labeled_mem_nuc_edt = data[:2]
+        print('input of network raw data shape: ',raw_mem_nuc_transformed.shape, '<-> labelled data shape: ', labeled_mem_nuc_edt.shape)
+        output_edt = this_network(raw_mem_nuc_transformed)
+        print('ouput of the network edt shape: ',output_edt.shape)
 
         #  get loss
         if not integrated_args.weight_type:
@@ -153,7 +159,7 @@ def main():
 
         # todo : create your own lost func
         # if integrated_args.criterion_kwargs is not None:
-        loss_edt = mse_loss(output_edt, labeled_mem_edt, )  # ?how to use criterion?
+        loss_edt = mse_loss(output_edt, labeled_mem_nuc_edt, )  # ?how to use criterion?
         loss = loss_edt
         # else:
         #     pass
@@ -167,8 +173,8 @@ def main():
         # =============================================================
         #   Show mmiddle results
         if integrated_args.show_image_freq > 0 and (i % integrated_args.show_image_freq) == 0:
-            image_dict = dict(Raw=raw_mem_prepocessed[0, 0, :, :, 60].float(),
-                              target_bin=labeled_mem_edt[0, 0, :, :, 60].float(),
+            image_dict = dict(Raw=raw_mem_nuc_transformed[0, 0, :, :, 60].float(),
+                              target_bin=labeled_mem_nuc_edt[0, 0, :, :, 60].float(),
                               output_bin=output_edt[0, 0, :, :, 60].float())
             visualizer.show_current_images(image_dict)
         if integrated_args.show_loss_freq > 0 and (i % integrated_args.show_loss_freq) == 0:
