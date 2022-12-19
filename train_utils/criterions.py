@@ -4,6 +4,8 @@ import torch.nn as nn
 import torch.nn.functional as F
 
 
+
+# start working on dev and delete useless code
 #==================================================
 #   different loss functions
 #==================================================
