@@ -16,7 +16,7 @@ from .augmentations import contour_distance, contour_distance_for_nuc_and_mem
 #  Import membrane datasets
 # =======================================
 #   data format: dict([raw_memb, raw_nuc, seg_nuc, 'seg_memb, seg_cell'])
-class MembPklTrainData(Dataset):
+class MembPklTrainDataset(Dataset):
     """
     not to include different groundtruth here
     """
@@ -161,7 +161,7 @@ class MembPklTrainData(Dataset):
 #  Import membrane datasets
 # =======================================
 #   data format: dict([raw_memb, raw_nuc, seg_nuc, 'seg_memb, seg_cell'])
-class MemNucEdtTrainData(MembPklTrainData):
+class MemNucEdtTrainDataset(MembPklTrainDataset):
     """
     include different groundtruth here
     """

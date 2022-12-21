@@ -15,7 +15,7 @@ import torch.optim
 import torch.backends.cudnn as cudnn
 from torch.utils.data import DataLoader
 
-# import user's package
+# ------------------import user's package-------------
 import para_config.parser as parser_pack
 from train_utils.show_train import Visualizer
 from train_utils import criterions
@@ -100,7 +100,11 @@ def main():
     # =====================================================
     #  set dataset loader
     # =====================================================
-    train_set = datasets.MembPklTrainData(membrane_names=integrated_args.train_embryos,
+    # get the dataset class name in ./data_utils/datasets.py in TRAIN.yaml
+    dataset_class_name = getattr(datasets, integrated_args.dataset_name)
+    # load the dataset with the dataset_name in datasets by ourselves
+    # specify the transforms in datasets if integrated_args.train_transforms(TRAIN.yaml) is None
+    train_set = dataset_class_name(membrane_names=integrated_args.train_embryos,
                                           root=integrated_args.train_data_dir,
                                           nuc_edt_threshold=integrated_args.nuc_edt_threshold,
                                           mem_edt_threshold=integrated_args.mem_edt_threshold,

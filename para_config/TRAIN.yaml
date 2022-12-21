@@ -15,7 +15,7 @@ net_params: # network parameters - import
 criterion: mse_loss
 criterion_kwargs:
   weight_type: square
-#dataset: Memb3DDataset
+dataset_name: MembPklTrainDataset
 seed: 1024
 batch_size: 1
 num_epochs: 100
