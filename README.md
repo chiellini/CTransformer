@@ -4,7 +4,7 @@ Use spatial and temporal information of 2D C. elegans images stacks to push the 
 
 ## New Confocal Images Segmentation
 * [ ] Training Data
-  * [X] pre segment a training(labelled) dataset (20221222)
+  * [X] pre segment a training (labelled) dataset (20221222)
   * [ ] label the membrances- guoye is contacting
 * [ ] Different Network Structure
   * [X] DMFNet - 1.9 million parameters (20221215)
@@ -17,28 +17,28 @@ Use spatial and temporal information of 2D C. elegans images stacks to push the 
   * [X] average distance from each pixel to its nearest 3 nuclei (20221215)
   * [ ] other potential biological or physical constrainst
 * [ ] Validation
-  * [X] get later cell-stage embryo as validation - (old confocal images 400-cell stage) (20221222)
+  * [X] get later cell-stage embryo as validation (old confocal images to 400-cell stage) (20221222)
   * [ ] validate on existing latest embryo (after 150 cell stage .nii.gz)
-* [ ] Criterion (Loss function, Dice score, Hisforcxxx distance )
+* [ ] Criterion (General Loss Function, Dice Score, Hausdorff Distance )
   * [X] only membrane edt regression (20221215)
   * [ ] only membrane multiple class classification
   * [ ] both membrane and nuclei edt regression
   * [ ] both membrane and nuclei edt multiple class classification
   * [ ] 3 loss part: membrane, nuclei edt, avearage distance from pixel to nearest 3 nuclei
     
-## Super-resolution Images Generation(label-free prediction)
+## Super-resolution Images Generation (Label-free Prediction)
 * [ ] petral: OT-CycleGAN
   * [X] environment setup (20221215)
   * [X] run test (20221215)
-  * [X] TRAIN on our microscopy data(format the data) (20221222)
-  * [ ] TEST on our microscopy data(format the data) 
+  * [X] train on our microscopy data (20221222)
+  * [ ] train on our microscopy data
 * [ ] FNet
 * [ ] pix2pix
 * [ ] CycleGAN
 
-## Old Confocal Images Segmentation and Morphological Analysis(CMAP Paper)
+## Old Confocal Images Segmentation and Morphological Analysis (CMap Paper)
 (CMap - 12 embryos to 550-cell stage, CShaper - compressed embryos to 350-cell stage)
-* [X] re-generate volume, surface area, contact surface area with Alpha shape model (20221215)
+* [X] re-generate volume, surface area, contact surface area with the Alpha shape model (20221215)
 * [X] generate volume, surface, and contact statistical csv file (20221222)
 * [X] generate nucLoc.csv, lifespan*cells.txt and GUI data (20221222)
 * [ ] do validation.
