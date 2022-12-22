@@ -3,6 +3,9 @@ Use spatial and temporal information of 2D C. elegans images stacks to push the 
 # TODO list
 
 ## New Confocal Images Segmentation
+* [ ] Training Data
+  * [X] pre segment a training(labelled) dataset (20221222)
+  * [ ] label the membrances- guoye is contacting
 * [ ] Different Network Structure
   * [X] DMFNet - 1.9 million parameters (20221215)
   * [ ] V-net - 66 million parameters
@@ -14,7 +17,6 @@ Use spatial and temporal information of 2D C. elegans images stacks to push the 
   * [X] average distance from each pixel to its nearest 3 nuclei (20221215)
   * [ ] other potential biological or physical constrainst
 * [ ] Validation
-  * [ ] build a training(labelled) dataset - guoye is contacting 
   * [X] get later cell-stage embryo as validation - (old confocal images 400-cell stage) (20221222)
   * [ ] validate on existing latest embryo (after 150 cell stage .nii.gz)
 * [ ] Criterion (Loss function, Dice score, Hisforcxxx distance )
@@ -22,7 +24,7 @@ Use spatial and temporal information of 2D C. elegans images stacks to push the 
   * [ ] only membrane multiple class classification
   * [ ] both membrane and nuclei edt regression
   * [ ] both membrane and nuclei edt multiple class classification
-  * [ ] 3 loss part: membrane, nuclei edt, avearage distance from pixel to nearest 3 nuclei (20221222)
+  * [ ] 3 loss part: membrane, nuclei edt, avearage distance from pixel to nearest 3 nuclei
     
 ## Super-resolution Images Generation(label-free prediction)
 * [ ] petral: OT-CycleGAN
