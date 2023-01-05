@@ -27,14 +27,18 @@ Use spatial and temporal information of 2D C. elegans images stacks to push the 
   * [ ] 3 loss part: membrane, nuclei edt, avearage distance from pixel to nearest 3 nuclei
     
 ## Super-resolution Images Generation (Label-free Prediction)
-* [ ] petral: OT-CycleGAN
+* [ ] denoising part
+  * [ ] MEM
+* [X] petral: OT-CycleGAN
   * [X] environment setup (20221215)
   * [X] run test (20221215)
   * [X] train on our microscopy data (20221222)
-  * [ ] train on our microscopy data
+  * [X] test on our microscopy data (20230105)
 * [ ] FNet
 * [ ] pix2pix
 * [ ] CycleGAN
+* [ ] post process:
+  * [ ] histogram equalization
 
 ## Old Confocal Images Segmentation and Morphological Analysis (CMap Paper)
 (CMap - 12 embryos to 550-cell stage, CShaper - compressed embryos to 350-cell stage)
