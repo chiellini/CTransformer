@@ -12,7 +12,8 @@ net_params: # network parameters - import
   groups: 16
   norm: in # batch normalization? instance normalization? group normalization? synchronized batch normalization?
   out_class: 1
-criterion: mse_loss
+#mse_loss
+criterion: membrane_weighted_mse_loss
 criterion_kwargs:
   weight_type: square
 dataset_name: MembPklTrainDataset

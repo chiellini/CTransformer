@@ -11,25 +11,31 @@ import torch.nn.functional as F
 #==================================================
 
 #  MSE loss
-def mse_loss(output, target, *args):
-    # bk_sum = (target == 0).sum([1, 2, 3]).float()
-    # ft_sum = (target != 0).sum([1, 2, 3]).float()
+def mse_loss(output, target, weight_type):
+    bk_sum = (target == 0).sum([1, 2, 3]).float()
+    ft_sum = (target != 0).sum([1, 2, 3]).float()
 
-    # #  get weights
-    # if weight_type == "square":
-    #     instance_weights = (bk_sum / (ft_sum + 1e-5))**2
-    # elif weight_type == "identity":
-    #     instance_weights = (bk_sum / (ft_sum + 1e-5))
-    # elif weight_type == "sqrt":
-    #     instance_weights = torch.sqrt((bk_sum / (ft_sum + 1e-5)))
-    # else:
-    #     raise ValueError("Unsupport weight type '{}' for generalized loss".format(weight_type))
-    # weights = []
-    # for i in range(target.shape[0]):
-    #     weight0 = (target[i, ...] != 0).float()
-    #     weight = weight0 * instance_weights[i]
-    #     weight[weight0 == 0] = 1
-    #     weights.append(weight)
+    #  get weights
+    if weight_type == "square":
+        instance_weights = (bk_sum / (ft_sum + 1e-5))**2
+    elif weight_type == "identity":
+        instance_weights = (bk_sum / (ft_sum + 1e-5))
+    elif weight_type == "sqrt":
+        instance_weights = torch.sqrt((bk_sum / (ft_sum + 1e-5)))
+    else:
+        raise ValueError("Unsupport weight type '{}' for generalized loss".format(weight_type))
+    weights = []
+    for i in range(target.shape[0]):
+        weight0 = (target[i, ...] != 0).float()
+        weight = weight0 * instance_weights[i]
+        weight[weight0 == 0] = 1
+        weights.append(weight)
+    loss = 0.5 * (weights * (target - output) ** 2).mean()
+    return loss
+
+
+#  weighted MSE loss
+def membrane_weighted_mse_loss(output, target, *args):
     weights = (0.2 * (target - target.min()) + (target - target.min()).mean())
     loss = 0.5 * (weights * (target - output)**2).mean()
 
@@ -142,6 +148,22 @@ def softmax_dice_score(predict, target, eps=1e-8):
     targ = target > 0
     return dice_score(pred, targ)
 
+#
+def vnet_softmax_dice_score(predict, target, eps=1e-8):
+    num = 2 * (predict[:,1,:,:,:] * target).sum() + eps
+    den = torch.pow(predict[:,1,:,:,:],2).sum() + torch.pow(target,2).sum() + eps
+    # maximaze num / den
+    return 1/(num / den)
+
+# # binary softmax dice score
+# def binary_channel_vnet_softmax_dice_score(predict, target, eps=1e-8):
+#
+#     back_groud_weight=0.1
+#     fore_ground_weight=0.9
+#     # membrane channel
+#     fore_ground_num = 2 * (predict[:, 1, :, :, :] * target).sum() + eps
+#     fore_ground_den = torch.pow(predict[:, 1, :, :, :], 2).sum() + torch.pow(target, 2).sum() + eps
+#     return fore_ground_weight*(fore_ground_den/fore_ground_num)+ # todo how to define back_ground part loss
 
 #===================================================
 #   functions used in loss
