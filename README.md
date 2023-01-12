@@ -8,7 +8,7 @@ Use spatial and temporal information of 2D C. elegans images stacks to push the 
   * [ ] label the membrances- guoye is contacting
 * [ ] Different Network Structure
   * [X] DMFNet - 1.9 million parameters (20221215)
-  * [ ] V-net - 66 million parameters
+  * [X] V-net - 66 million parameters (20230212)
   * [ ] 3DUnet - 700 million parameters
   * [ ] StarDist - waiting to study
   * [ ] automatically selecting network model
@@ -46,6 +46,8 @@ Use spatial and temporal information of 2D C. elegans images stacks to push the 
 * [X] generate volume, surface, and contact statistical csv file (20221222)
 * [X] generate nucLoc.csv, lifespan*cells.txt and GUI data (20221222)
 * [ ] do validation.
+  * [X] watershed segmentation part for the VNet, Cellpose, 3D-UNet, StarDist (20230112)
+  * [ ] Dice score, F1 score 
 * [ ] segmentation part figures.
   
 
