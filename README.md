@@ -2,6 +2,11 @@
 Use spatial and temporal information of 2D C. elegans images stacks to push the more accurate cell segmentation and track to 550-cell stage.
 # TODO list
 
+## New Segmentation Algorithm
+* [ ] Topology Loss Function
+* [ ] Deconvolution with Topology and Nucleus Number
+* [ ] Multiple Channel
+
 ## New Confocal Images Segmentation
 * [ ] Training Data
   * [X] pre segment a training (labelled) dataset (20221222)
@@ -9,8 +14,8 @@ Use spatial and temporal information of 2D C. elegans images stacks to push the 
 * [ ] Different Network Structure
   * [X] DMFNet - 1.9 million parameters (20221215)
   * [X] V-net - 66 million parameters (20230212)
-  * [ ] 3DUnet - 700 million parameters
-  * [ ] StarDist - waiting to study
+  * [X] 3DUnet - 700 million parameters (20230123)
+  * [X] StarDist - waiting to study (20230123)
   * [ ] automatically selecting network model
 * [ ] Add Input Channel
   * [X] raw nuc (green) channel (20221215)
@@ -45,10 +50,21 @@ Use spatial and temporal information of 2D C. elegans images stacks to push the 
 * [X] re-generate volume, surface area, contact surface area with the Alpha shape model (20221215)
 * [X] generate volume, surface, and contact statistical csv file (20221222)
 * [X] generate nucLoc.csv, lifespan*cells.txt and GUI data (20221222)
-* [ ] do validation.
+* [X] do validation.
   * [X] watershed segmentation part for the VNet, Cellpose, 3D-UNet, StarDist (20230112)
-  * [ ] Dice score, F1 score 
+  * [X] dice score, F1 score 
 * [ ] segmentation part figures.
+  * [ ] process figure (beautiful flowchart)
+  * [ ] network struture figure
+* [ ] comparison figure
+  * [ ] compared with Cellpose3D-2022, Omnipose-2022(working), StarDist3D-2020, 3DCellSeg-2022(working),CShaper(2020),VNet-CShaper(2022)
+* [ ] writing
+  * [ ] mannual annotation and data augmentation 
+  * [X] segmentation method
+  * [ ] deviated cell detection
+  * [ ] statistical analysis
+  * [ ] segmentation methods comparison
+  
   
 
 # SOME USELESS
