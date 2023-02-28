@@ -17,54 +17,168 @@ from scipy.stats import mode
 
 # import user defined library
 from utils.data_io import nib_load, nib_save
-from utils.data_structure import construct_celltree
+# from utils.data_structure import construct_celltree
 
 #=========================================================================
 #   main function for post prediction
 #=========================================================================
 def segment_membrane(para):
-    # transform the binary segmentation result to the single cell
+    # using watershed instance segmentation
+    # transform the binary segmentation (enhanced image) result to the single cell
     embryo_name = para[0]
-    file_name = para[1] # the path of segMemb file (binary segmentation result)
+    file_path = para[1] # the path of segMemb file (binary segmentation result)
     egg_shell = para[2]
-    name_embryo_T = "_".join(os.path.basename(file_name).split("_")[0:2])
-    # the segNuc file have only one pixel for each nuc, Dr. Cao will dialation to bigger (radius 8)
-    segNuc_file = os.path.join("./dataset/test", embryo_name, "SegNuc", name_embryo_T + "_segNuc.nii.gz")
+    is_nuc_labelled=para[3]
+    mem_edt_treshold=para[4]
+    # print(para)
 
-    memb_edt = nib_load(file_name) # * egg_shell
-    # =============== change to binary front distance ========================
-    # center_mask = memb_edt > (memb_edt.max() * 0.90)
-    # center_mask = get_largest_connected_region(center_mask)
-    # center_distance = distance_transform_edt(~center_mask)
-    # memb_edt = center_distance.max() - center_distance
+    if is_nuc_labelled and mem_edt_treshold is not None:
+        name_embryo_T = "_".join(os.path.basename(file_path).split("_")[0:2])
+        # the segNuc file have only one pixel for each nuc, Dr. Cao will dialation to bigger (radius 8)
+        segNuc_file = os.path.join("./dataset/test", embryo_name, "SegNuc", name_embryo_T + "_segNuc.nii.gz")
 
-    marker_volume = nib_load(segNuc_file)
+        marker_volume = nib_load(segNuc_file)
+        # marker_volume[memb_edt > 250] = 0  # delete died cells
+        marker_volume = ndimage.morphology.grey_dilation(marker_volume, structure=np.ones((7, 7, 7))) - 1
 
-    # marker_volume[memb_edt > 250] = 0  # delete died cells
-    marker_volume = ndimage.morphology.grey_dilation(marker_volume, structure=np.ones((7, 7, 7))) - 1
-    # Combine sisters
+        # add background seeds
+        marker_volume[0:2, :, :] = 10000
+        marker_volume[:, 0:2, :] = 10000
+        marker_volume[:, :, 0:2] = 10000
+        marker_volume[-3:-1, :, ] = 10000
+        marker_volume[:, -3:-1, :] = 10000
+        marker_volume[:, :, -3:-1] = 10000
+        # Combine sisters
 
-    # add background seeds
-    memb_edt[0:3, :, :] = 0; memb_edt[:, 0:3, :] = 0; memb_edt[:, :, 0:3] = 0
-    memb_edt[-4:-1, :, :] = 0; memb_edt[:, -4:-1, :] = 0; memb_edt[:, :, -4:-1] = 0
-    marker_volume[0:2, :, :] = 10000; marker_volume[:, 0:2, :] = 10000; marker_volume[:, :, 0:2] = 10000
-    marker_volume[-3:-1, :, ] = 10000; marker_volume[:, -3:-1, :] = 10000; marker_volume[:, :, -3:-1] = 10000
+        memb_edt = nib_load(file_path) # * egg_shell
+        # =============== change to binary front distance ========================
+        # center_mask = memb_edt > (memb_edt.max() * 0.90)
+        # center_mask = get_largest_connected_region(center_mask)
+        # center_distance = distance_transform_edt(~center_mask)
+        # memb_edt = center_distance.max() - center_distance
 
-    watershed_seg = watershed(memb_edt, marker_volume.astype(np.uint16), watershed_line=True)
-    #  set background label as zero
-    watershed_seg[watershed_seg == 10000] = 0
-    # merged_seg = set_boundary_zero(merged_seg)
+        # add background seeds
+        memb_edt[0:3, :, :] = 0; memb_edt[:, 0:3, :] = 0; memb_edt[:, :, 0:3] = 0
+        memb_edt[-4:-1, :, :] = 0; memb_edt[:, -4:-1, :] = 0; memb_edt[:, :, -4:-1] = 0
 
-    # ======== delete small objects ================
-    # labels = np.unique(watershed_seg).tolist()
-    # labels.remove(0)
-    # for i in labels:
-    #     if (watershed_seg == i).sum() < 506:
-    #         watershed_seg[watershed_seg == i] = 0
+        watershed_seg = watershed(memb_edt, marker_volume.astype(np.uint16), watershed_line=True)
+        #  set background label as zero
+        watershed_seg[watershed_seg == 10000] = 0
+        # merged_seg = set_boundary_zero(merged_seg)
 
-    # save result
-    save_name = os.path.join("./output", embryo_name, "SegCell", name_embryo_T+"_segCell.nii.gz")
-    nib_save(watershed_seg.astype(np.uint16), save_name)
+        # ======== delete small objects ================
+        # labels = np.unique(watershed_seg).tolist()
+        # labels.remove(0)
+        # for i in labels:
+        #     if (watershed_seg == i).sum() < 506:
+        #         watershed_seg[watershed_seg == i] = 0
+
+        # save result
+        save_name = os.path.join("./output", embryo_name, "SegCell", name_embryo_T+"_segCell.nii.gz")
+        nib_save(watershed_seg.astype(np.uint16), save_name)
+
+    elif is_nuc_labelled and mem_edt_treshold is not None:
+        pass
+    elif not is_nuc_labelled and mem_edt_treshold is not None:
+        pass
+    elif not is_nuc_labelled and mem_edt_treshold is None:
+        print('binary membrane ->> instance segmentation is_nuc_labelled False and mem_edt_treshold is None')
+        image0=nib_load(file_path)
+        # Check input is binary image
+        labels = np.unique(image0)
+        assert len(labels) == 2, 'Input of post-processing should be binary'
+        cell_bin_image = np.transpose(image0, [2, 1, 0])
+
+        cell_bin_image = (cell_bin_image == 0).astype(np.uint8)  # change it into cell based image (binary)
+        memb_bin = (cell_bin_image == 0).astype(np.uint8)  # Get binary membrane image
+
+        # ===========================================================
+        #               Construct weighted graphload ?
+        # ===========================================================
+        print('constructing weighted graph load for ',embryo_name)
+        point_list, edge_list, edge_weight_list = construct_weighted_graph(cell_bin_image, local_max_h=1)
+        # ===========================================================
+        #               CLuster points based on their connections
+        # ===========================================================
+        # delete all edges that come cross the membrane
+        print('clustering all edges and delete crossed memebran edges ', embryo_name)
+        valid_edge_list = [edge_list[i] for i in range(len(edge_weight_list)) if edge_weight_list[i] < 10]
+        point_tomerge_list0 = []
+        for one_edge in valid_edge_list:
+            added_flag = 0
+            point1 = one_edge[0]
+            point2 = one_edge[1]
+            for i in range(len(point_tomerge_list0)):
+                if (point1 in point_tomerge_list0[i]) or (point2 in point_tomerge_list0[i]):
+                    point_tomerge_list0[i] = list(set().union([point1, point2], point_tomerge_list0[i]))
+                    added_flag = 1
+                    break
+            if not added_flag:
+                point_tomerge_list0.append([point1, point2])
+        # Combine all clusters that have shared vertexs
+        cluster_tem1 = point_tomerge_list0 * 1
+        cluster_tem2 = point_tomerge_list0 * 1
+        point_tomerge_list = []
+        merged_cluster = []
+        while len(cluster_tem1):
+            delete_index = []
+            cluster_in1 = cluster_tem1.pop()
+            if cluster_in1 in merged_cluster:
+                continue
+            cluster_final = set(cluster_in1)
+            for cluster_in2 in cluster_tem2:
+                tem_final = set(cluster_final).intersection(cluster_in2)
+                if len(tem_final):
+                    merged_cluster.append(cluster_in2)
+                    cluster_final = set().union(cluster_final, cluster_in2)
+            point_tomerge_list.append(list(cluster_final))
+        # ===========================================================
+        #               Seeded watershed segmentation
+        # ===========================================================
+        print('doing watershed segmentation ', embryo_name)
+        marker_volume0 = np.zeros_like(cell_bin_image, dtype=np.uint8)
+        tem_point_list = np.transpose(np.array(point_list), [1, 0]).tolist()
+        marker_volume0[tem_point_list[0], tem_point_list[1], tem_point_list[2]] = 1
+        struc_el1 = np.ones((3, 3, 3), dtype=bool)
+        marker_volume1 = ndimage.morphology.binary_dilation(marker_volume0, structure=struc_el1)
+        marker_volume = ndimage.label(marker_volume1)[0]
+        # EDT on mmembrane-based image
+        memb_edt = ndimage.morphology.distance_transform_edt(cell_bin_image > 0)
+        memb_edt_reversed = memb_edt.max() - memb_edt
+        # Implement watershed segmentation
+        watershed_seg = watershed(memb_edt_reversed, marker_volume.astype(np.uint16), watershed_line=True)
+        # ===========================================================
+        #  Deal with over segmentation based on clutered local maximum
+        # ===========================================================
+        print('deleting the over segmentation based on clustered local maximum ',embryo_name)
+        merged_seg = watershed_seg.copy()
+        for one_merged_points in point_tomerge_list:
+            first_point = point_list[one_merged_points[0]]
+            one_label = watershed_seg[first_point[0], first_point[1], first_point[2]]
+            for other_point in one_merged_points[1:]:
+                point_location = point_list[other_point]
+                new_label = watershed_seg[point_location[0], point_location[1], point_location[2]]
+                merged_seg[watershed_seg == new_label] = one_label
+            one_mask = merged_seg == one_label
+            one_mask_closed = ndimage.binary_closing(one_mask)
+            merged_seg[one_mask_closed != 0] = one_label
+        # Set background as 0
+        background_label = mode(merged_seg, axis=None)[0][0]
+        merged_seg[merged_seg == background_label] = 0
+        merged_seg = set_boundary_zero(merged_seg)
+        # ===========================================================
+        #  Seperate membrane region from the segmentation result
+        # ===========================================================
+        # cell_without_memb = np.copy(merged_seg)
+        # cell_without_memb[memb_bin != 0] = 0
+        # ===========================================================
+        #  Save final result
+        # ===========================================================
+        nib_save(merged_seg.transpose([2,1,0]),
+                 os.path.join(os.path.dirname(file_path), embryo_name + "_segCell.nii.gz"))
+
+
+        print('Finished: ', embryo_name, 'segMemb ---> segCell !')
 
 
 #================================================================================
@@ -312,14 +426,14 @@ def delete_isolate_labels(discrete_edt):
 #================================================================
 #   get egg shell
 #================================================================
-def get_eggshell(wide_type_name, hollow=False):
+def get_eggshell(raw_image_dir,wide_type_embryo_names,wide_type_name, hollow=False):
     '''
     Get eggshell of specific embryo
     :param embryo_name:
     :return:
     '''
-    wide_type_folder = os.path.join("./dataset/test", wide_type_name, "RawMemb")
-    embryo_tp_list = glob.glob(os.path.join(wide_type_folder, "*.nii.gz"))
+    # wide_type_folder = os.path.join(raw_image_dir, wide_type_name, "RawMemb")
+    embryo_tp_list = glob.glob(os.path.join(raw_image_dir, "*.nii.gz"))
     random.shuffle(embryo_tp_list)
     overlap_num = 15 if len(embryo_tp_list) > 15 else len(embryo_tp_list)
     embryo_sum = nib_load(embryo_tp_list[0]).astype(np.float)
@@ -365,106 +479,106 @@ def otsu3d(gray):
     return final_img
 
 
-'''
-Based on the division summary, all cells should be seperated at 4th TP
-'''
-def combine_division(embryos, max_times, overwrite=False):
-    # judge if embryos a list
-    embryos = embryos if isinstance(embryos, list) else [embryos]
-
-    # # todo: Danger usage 1 - here. But time is limited, use this first
-    # with open(os.path.join('tem_files','wrong_division_cells.pikcle'), "rb") as fp:  # Unpickling
-    #     list_wrong_division = pickle.load(fp)
-
-    for i_embryo, embryo in enumerate(embryos):
-        max_time = max_times[i_embryo]
-        ace_file = os.path.join("./dataset/test", embryo, "CD"+embryo+".csv") # pixel x y z
-        cell_tree, max_time = construct_celltree(ace_file, max_time=max_time)
-
-        try:
-            pd_number = pd.read_csv('./dataset/number_dictionary.csv', names=["name", "label"])
-            number_dict = pd.Series(pd_number.label.values, index=pd_number.name).to_dict()
-        except:
-            raise Exception("Not find number dictionary at ./dataset")
-        name_dict = dict((v, k) for k, v in number_dict.items())
-
-        memb_files = glob.glob(os.path.join("./output", embryo, "SegMemb", '*.nii.gz'))
-        cell_files = glob.glob(os.path.join("./output", embryo, "SegCell", '*.nii.gz'))
-        nuc_files = glob.glob(os.path.join("./dataset/test", embryo, "SegNuc", '*.nii.gz')) # acetree editting result
-        memb_files.sort()
-        nuc_files.sort()
-        cell_files.sort()
-
-        # =============== single test =================================
-        for tp in tqdm(range(0, len(nuc_files), 1), desc="Combining (cell division -> SegCellTimeCombined) {}".format(embryo)):
-            embryo = embryo # todo ? : what is this
-            memb_file = memb_files[tp] # prediction result, binary segmentation result
-            nuc_file = nuc_files[tp]
-            cell_file = cell_files[tp]
-
-            t = int(filename2t(memb_file))
-
-            seg_map = nib_load(memb_file)
-            seg_binary = (seg_map > 0.93 * seg_map.max()).astype(np.float)
-            seg_nuc = nib_load(nuc_file)
-            seg_cell = nib_load(cell_file)
-
-            labels = np.unique(seg_nuc).tolist()
-            labels.pop(0)
-            processed_labels = []
-            output_seg_cell = seg_cell.copy()
-            cell_labels = np.unique(seg_cell).tolist()
-            for one_label in labels:
-                one_times = cell_tree[name_dict[one_label]].data.get_time()
-                if any(time < t for time in one_times): # if previous division exist?????
-                    continue
-                if (one_label in processed_labels):
-                    continue
-                parent_label = cell_tree.parent(name_dict[one_label])
-                if parent_label is None:
-                    continue
-                another_label = [number_dict[a.tag] for a in cell_tree.children(parent_label.tag)]
-                another_label.remove(one_label)
-                another_label = another_label[0]
-                # this one cell label and sister cell label
-                if (one_label not in cell_labels) or (another_label not in cell_labels):
-                    continue
-
-                # todo: danger usage 1- here
-                # expect the two region condition:! please. brain is burning.
-                # if [embryo, parent_label.tag, tp] in list_wrong_division:
-                #     print([embryo, parent_label.tag, tp],' not combined in SegCellCombined step')
-                #     continue
-
-                x0 = np.stack(np.where(seg_nuc == one_label)).squeeze().tolist()
-                x1 = np.stack(np.where(seg_nuc == another_label)).squeeze().tolist()
-                edge_weight = line_weight_integral(x0=x0, x1=x1, weight_volume=seg_binary)
-                if edge_weight == 0:
-                    mask = np.logical_or(seg_cell == one_label, seg_cell == another_label)
-                    mask = binary_closing(mask, structure=np.ones((3, 3, 3)))
-                    output_seg_cell[mask] = number_dict[parent_label.tag]
-                    one_times.remove(t)
-                    another_times = cell_tree[name_dict[another_label]].data.get_time()
-                    another_times.remove(t)
-                    cell_tree[name_dict[one_label]].data.set_time(one_times)
-                    cell_tree[name_dict[another_label]].data.set_time(another_times)
-                processed_labels += [one_label, another_label]
-
-            if not overwrite:
-                seg_save_file = os.path.join("./output", embryo, "SegCellTimeCombined",
-                                             embryo + "_" + str(t).zfill(3) + "_segCell.nii.gz")
-            else:
-                seg_save_file = cell_file
-            nib_save(output_seg_cell, seg_save_file)
-        # =============== single test =================================
-
-        # parameters = []
-        # for i, file_name in enumerate(memb_files):
-        #     parameters.append([embryo, file_name, nuc_files[i], cell_files[i], cell_tree, overwrite, number_dict, name_dict])
-        #
-        #     # combine_division_mp([embryo, file_name, nuc_files[i], cell_files[i], cell_tree, overwrite, number_dict, name_dict])
-        # mpPool = mp.Pool(mp.cpu_count() - 1)
-        # for _ in tqdm(mpPool.imap_unordered(combine_division_mp, parameters), total=len(parameters), desc=embryo):
+# '''
+# Based on the division summary, all cells should be seperated at 4th TP
+# '''
+# def combine_division(embryos, max_times, overwrite=False):
+#     # judge if embryos a list
+#     embryos = embryos if isinstance(embryos, list) else [embryos]
+#
+#     # # todo: Danger usage 1 - here. But time is limited, use this first
+#     # with open(os.path.join('tem_files','wrong_division_cells.pikcle'), "rb") as fp:  # Unpickling
+#     #     list_wrong_division = pickle.load(fp)
+#
+#     for i_embryo, embryo in enumerate(embryos):
+#         max_time = max_times[i_embryo]
+#         ace_file = os.path.join("./dataset/test", embryo, "CD"+embryo+".csv") # pixel x y z
+#         cell_tree, max_time = construct_celltree(ace_file, max_time=max_time)
+#
+#         try:
+#             pd_number = pd.read_csv('./dataset/number_dictionary.csv', names=["name", "label"])
+#             number_dict = pd.Series(pd_number.label.values, index=pd_number.name).to_dict()
+#         except:
+#             raise Exception("Not find number dictionary at ./dataset")
+#         name_dict = dict((v, k) for k, v in number_dict.items())
+#
+#         memb_files = glob.glob(os.path.join("./output", embryo, "SegMemb", '*.nii.gz'))
+#         cell_files = glob.glob(os.path.join("./output", embryo, "SegCell", '*.nii.gz'))
+#         nuc_files = glob.glob(os.path.join("./dataset/test", embryo, "SegNuc", '*.nii.gz')) # acetree editting result
+#         memb_files.sort()
+#         nuc_files.sort()
+#         cell_files.sort()
+#
+#         # =============== single test =================================
+#         for tp in tqdm(range(0, len(nuc_files), 1), desc="Combining (cell division -> SegCellTimeCombined) {}".format(embryo)):
+#             embryo = embryo # todo ? : what is this
+#             memb_file = memb_files[tp] # prediction result, binary segmentation result
+#             nuc_file = nuc_files[tp]
+#             cell_file = cell_files[tp]
+#
+#             t = int(filename2t(memb_file))
+#
+#             seg_map = nib_load(memb_file)
+#             seg_binary = (seg_map > 0.93 * seg_map.max()).astype(np.float)
+#             seg_nuc = nib_load(nuc_file)
+#             seg_cell = nib_load(cell_file)
+#
+#             labels = np.unique(seg_nuc).tolist()
+#             labels.pop(0)
+#             processed_labels = []
+#             output_seg_cell = seg_cell.copy()
+#             cell_labels = np.unique(seg_cell).tolist()
+#             for one_label in labels:
+#                 one_times = cell_tree[name_dict[one_label]].data.get_time()
+#                 if any(time < t for time in one_times): # if previous division exist?????
+#                     continue
+#                 if (one_label in processed_labels):
+#                     continue
+#                 parent_label = cell_tree.parent(name_dict[one_label])
+#                 if parent_label is None:
+#                     continue
+#                 another_label = [number_dict[a.tag] for a in cell_tree.children(parent_label.tag)]
+#                 another_label.remove(one_label)
+#                 another_label = another_label[0]
+#                 # this one cell label and sister cell label
+#                 if (one_label not in cell_labels) or (another_label not in cell_labels):
+#                     continue
+#
+#                 # todo: danger usage 1- here
+#                 # expect the two region condition:! please. brain is burning.
+#                 # if [embryo, parent_label.tag, tp] in list_wrong_division:
+#                 #     print([embryo, parent_label.tag, tp],' not combined in SegCellCombined step')
+#                 #     continue
+#
+#                 x0 = np.stack(np.where(seg_nuc == one_label)).squeeze().tolist()
+#                 x1 = np.stack(np.where(seg_nuc == another_label)).squeeze().tolist()
+#                 edge_weight = line_weight_integral(x0=x0, x1=x1, weight_volume=seg_binary)
+#                 if edge_weight == 0:
+#                     mask = np.logical_or(seg_cell == one_label, seg_cell == another_label)
+#                     mask = binary_closing(mask, structure=np.ones((3, 3, 3)))
+#                     output_seg_cell[mask] = number_dict[parent_label.tag]
+#                     one_times.remove(t)
+#                     another_times = cell_tree[name_dict[another_label]].data.get_time()
+#                     another_times.remove(t)
+#                     cell_tree[name_dict[one_label]].data.set_time(one_times)
+#                     cell_tree[name_dict[another_label]].data.set_time(another_times)
+#                 processed_labels += [one_label, another_label]
+#
+#             if not overwrite:
+#                 seg_save_file = os.path.join("./output", embryo, "SegCellTimeCombined",
+#                                              embryo + "_" + str(t).zfill(3) + "_segCell.nii.gz")
+#             else:
+#                 seg_save_file = cell_file
+#             nib_save(output_seg_cell, seg_save_file)
+#         # =============== single test =================================
+#
+#         # parameters = []
+#         # for i, file_name in enumerate(memb_files):
+#         #     parameters.append([embryo, file_name, nuc_files[i], cell_files[i], cell_tree, overwrite, number_dict, name_dict])
+#         #
+#         #     # combine_division_mp([embryo, file_name, nuc_files[i], cell_files[i], cell_tree, overwrite, number_dict, name_dict])
+#         # mpPool = mp.Pool(mp.cpu_count() - 1)
+#         # for _ in tqdm(mpPool.imap_unordered(combine_division_mp, parameters), total=len(parameters), desc=embryo):
         #     pass
 
 def combine_division_mp(para):

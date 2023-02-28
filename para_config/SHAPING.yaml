@@ -4,7 +4,6 @@
 #  4. QC: detect the variabilty? ? todo : from Dr. CAO, waiting to modified
 #  5. generate gui data for our software CVE_
 #  6. TODO : WHY HERE?
-get_cell: False
 tp_combine: False
 shape_analysis: False
 get_volume_var: False

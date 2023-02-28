@@ -141,7 +141,9 @@ class OutputTransition(nn.Module):
         # out = out.permute(0, 2, 3, 4, 1).contiguous()
         # flatten
         # out = out.view(out.numel() // 2, 2)
+        # print(out.shape)
         out = self.softmax(out, dim=1)
+        # print(out.shape)
         # treat channel 0 as the predicted output
         return out
 

@@ -15,25 +15,27 @@ from torch.utils.data import DataLoader
 import networks
 from data_utils import datasets
 import para_config.parser as parser_pack
-from data_utils.preprocess import data_pkl_loader
-from segmentation_utils.prediction import validate
+from segmentation_utils.prediction import validate_generating_segmemb
+from segmentation_utils.post_prediction import test_membrane2cell
+
+
+# validate the model on validation dataset
 
 cudnn.benchmark = True  # https://zhuanlan.zhihu.com/p/73711222 to accelerate the network
 path = os.path.dirname(__file__)
 
 parser = argparse.ArgumentParser()
 parser.add_argument("--cfg", default="PREDICTION", type=str, help="Specify experiment parameter file")
-parser.add_argument("--mode", default=2, type=int, help="0 -- cross-validation on the training set;"
-                                                        "1 -- validing on the validation set"
-                                                        "2 -- testing on the testing set")
+parser.add_argument("--mode", default=1, type=int, help="0 -- cross-validation on the training set;"
+                                                        "1 -- validating on the validation set")
 parser.add_argument("--gpu", default="0", type=str, help="GPUs used for training")
-parser.add_argument("--ckpts", default="./ckpts", type=str, help="GPUs used for training")
-parser.add_argument("--suffix", default="*.pkl", type=str, help="Suffix used fo filter data")
+parser.add_argument("--ckpts", default="./ckpts", type=str, help="Training model directory")
+parser.add_argument("--suffix", default="*.nii.gz", type=str, help="Suffix used fo filter data")
 parser.add_argument("--save_format", default="nii", type=str, help="Format of saved file")
 
 ## parse arguments
 integrated_args = parser.parse_args()
-integrated_args = parser_pack.ParserUse(integrated_args.cfg, log="test").add_args(integrated_args)
+integrated_args = parser_pack.ParserUse(integrated_args.cfg, log="validation").add_args(integrated_args)
 
 # trained model
 integrated_args.gpu = str(integrated_args.gpu)
@@ -62,11 +64,11 @@ def main():
     # start to predict the inconstant eggshell (prediction, binary segmentation)
     # =============================================================
     if integrated_args.get_memb_bin:
-        # get membrane binary shell
-        test_folder_attributes = dict(root=integrated_args.predict_data_path, is_nuc_labelled=True, is_mem_labelled=False)
-        # nii.gz to pickle, make it easier to read in neural network
-        data_pkl_loader(test_folder_attributes, embryo_names=integrated_args.predicting_embryos,
-                        max_times=integrated_args.max_times)
+        # # get membrane binary shell
+        # test_folder_attributes = dict(root=integrated_args.predict_data_path, is_nuc_labelled=integrated_args.is_nuc_labelled, is_mem_labelled=False)
+        # # nii.gz to pickle, make it easier to read in neural network
+        # data_pkl_loader(test_folder_attributes, embryo_names=integrated_args.predicting_embryos,
+        #                 max_times=integrated_args.max_times)
         # =============================================================
         #  construct network model
         # CShaper: DMFNet?
@@ -92,16 +94,16 @@ def main():
         #    set data loader
         # =============================================================
 
-        root_path = integrated_args.predict_data_path
-        is_scoring = False
+        # root_path = integrated_args.predict_data_path
+        # is_scoring = False
 
         # if integrated_args.get_memb_bin or integrated_args.get_cell:
         #     if integrated_args.test_embryos is None:
         #         integrated_args.test_embryos = [name for name in os.listdir(root_path) if os.path.isdir(os.path.join(root_path, name))]
-        Dataset = getattr(datasets, integrated_args.dataset)
-        test_set = Dataset(root=root_path, membrane_names=integrated_args.test_embryos, for_train=False,
+        Dataset = getattr(datasets, integrated_args.dataset_name)
+        test_set = Dataset(root=integrated_args.validate_data_path,
                            transforms=integrated_args.test_transforms,
-                           return_target=is_scoring, suffix=integrated_args.suffix, max_times=integrated_args.max_times)
+                           suffix=integrated_args.suffix)
         test_loader = DataLoader(
             dataset=test_set,
             batch_size=1,
@@ -110,31 +112,32 @@ def main():
             num_workers=10,
             pin_memory=True
         )
+        print('data validationing ', test_set.get_embryo_names(),len(test_set),'raw size', test_set.get_raw_size())
 
         # =============================================================
         #  begin prediction
         # =============================================================
         #  Prepare (or clear) in order to update all files
-        if integrated_args.get_memb_bin or integrated_args.get_cell:
-            for embryo_name in integrated_args.test_embryos:
-                if os.path.isdir(os.path.join("./output", embryo_name)):
-                    shutil.rmtree(os.path.join("./output", embryo_name))
+        saving_prediction_path=os.path.join('./OutputData', integrated_args.net+'_validation')
+        if not os.path.exists(saving_prediction_path):
+            os.mkdir(saving_prediction_path)
         logging.info("-" * 50)
         logging.info(msg)
 
         # the file will save in the segMemb folder
         with torch.no_grad():
-            validate(
-                valid_loader=test_loader,  # dataset loader
+            validate_generating_segmemb(
+                valid_dataset=test_loader,  # dataset loader
                 model=model,  # model
-                savepath="./output",  # output folder
-                names=test_set.names,  # stack name lists
-                scoring=False,  # whether keep accuracy
-                save_format=".nii.gz",  # save volume format
+                savepath=saving_prediction_path,  # output folder
+                embryo_names=test_set.get_embryo_names(),  # stack name lists
                 # snapsot=visualizer,  # whether keep snap
-                postprocess=False,
-                size=test_set.size
+                output_size=test_set.get_raw_size()
             )
+
+    if integrated_args.get_cell:
+        # read the binary segmentation in segMemb folder and process them
+        test_membrane2cell(integrated_args)
 
 
 if __name__ == "__main__":

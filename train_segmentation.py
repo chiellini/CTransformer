@@ -15,7 +15,7 @@ import torch.optim
 import torch.backends.cudnn as cudnn
 from torch.utils.data import DataLoader
 
-# import user's package
+# ------------------import user's package-------------
 import para_config.parser as parser_pack
 from train_utils.show_train import Visualizer
 from train_utils import criterions
@@ -100,10 +100,14 @@ def main():
     # =====================================================
     #  set dataset loader
     # =====================================================
-    train_set = datasets.MembPklTrainData(membrane_names=integrated_args.train_embryos,
+    # get the dataset class name in ./data_utils/datasets.py in TRAIN.yaml
+    dataset_class_name = getattr(datasets, integrated_args.dataset_name)
+    # load the dataset with the dataset_name in datasets by ourselves
+    # specify the transforms in datasets if integrated_args.train_transforms(TRAIN.yaml) is None
+    train_set = dataset_class_name(membrane_names=integrated_args.train_embryos,
                                           root=integrated_args.train_data_dir,
-                                          nuc_edt_threshold=integrated_args.nuc_edt_threshold,
-                                          mem_edt_threshold=integrated_args.mem_edt_threshold,
+                                          nuc_edt_threshold=integrated_args.get('nuc_edt_threshold',None),
+                                          mem_edt_threshold=integrated_args.get('mem_edt_threshold',None),
                                           max_times=integrated_args.max_times,
                                           is_labelled_nuc=integrated_args.is_labelled_nuc,
                                           # under training, membrane labelled is neccessary
@@ -148,22 +152,22 @@ def main():
         data = [t.cuda(non_blocking=True) for t in data]  # Set non_blocking for multiple GPUs
         # todo : how to train? not yet add seg nuc into network
         # assert integrated_args.is_mem
-        raw_mem_nuc_transformed, labeled_mem_nuc_edt = data[:2]
-        print('input of network raw data shape: ',raw_mem_nuc_transformed.shape, '<-> labelled data shape: ', labeled_mem_nuc_edt.shape)
-        output_edt = this_network(raw_mem_nuc_transformed)
-        print('ouput of the network edt shape: ',output_edt.shape)
+        raw_mem_nuc_transformed, labeled_mem_nuc_gt = data[:2]
+        print('input of network raw data shape: ',raw_mem_nuc_transformed.shape, '<-> labelled data shape: ', raw_mem_nuc_transformed.shape)
+        # print('inpur distribution ', np.)
+        output_pred = this_network(raw_mem_nuc_transformed)
 
-        #  get loss
-        if not integrated_args.weight_type:
-            integrated_args.weight_type = "square"
+        # print('ouput of the network shape: ',output_pred.shape)
+        # print(torch.unique(labeled_mem_nuc_gt))
+        # print(output_pred)
+        # print('gt distribution ', torch.unique(labeled_mem_nuc_gt), 'output distribution ', torch.unique(output_pred[0,0]),np.unique(output_pred[0,1]))
+
 
         # todo : create your own lost func
-        # if integrated_args.criterion_kwargs is not None:
-        loss_edt = mse_loss(output_edt, labeled_mem_nuc_edt, )  # ?how to use criterion?
-        loss = loss_edt
-        # else:
-        #     pass
-        # loss = criterion(output, target_distance)
+        if integrated_args.criterion_kwargs is not None:
+            loss = this_criterion(output_pred, labeled_mem_nuc_gt,**integrated_args.criterion_kwargs)
+        else:
+            loss = this_criterion(output_pred, labeled_mem_nuc_gt)
 
         #  backward
         this_optimizer.zero_grad()
@@ -174,12 +178,15 @@ def main():
         #   Show mmiddle results
         if integrated_args.show_image_freq > 0 and (i % integrated_args.show_image_freq) == 0:
             image_dict = dict(Raw=raw_mem_nuc_transformed[0, 0, :, :, 60].float(),
-                              target_bin=labeled_mem_nuc_edt[0, 0, :, :, 60].float(),
-                              output_bin=output_edt[0, 0, :, :, 60].float())
+                              target_bin=labeled_mem_nuc_gt[0, 0, :, :, 60].float(),
+                              output_bin0=output_pred[0, 0, :, :, 60].float(),
+                                output_bin1 = output_pred[0, 1, :, :, 60].float())
+
             visualizer.show_current_images(image_dict)
+
         if integrated_args.show_loss_freq > 0 and (i % integrated_args.show_loss_freq) == 0:
             visualizer.plot_current_losses(progress_ratio=(i + 1) / enum_batches,
-                                           losses=dict(loss_bin=loss_edt.item(), loss=loss.item()))
+                                           losses=dict(loss_bin=loss.item(), loss=loss.item()))
         # =============================================================
 
         #  save trained model
