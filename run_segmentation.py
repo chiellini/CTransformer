@@ -51,7 +51,7 @@ integrated_args.gpu = str(integrated_args.gpu)
 def main():
     setproctitle.setproctitle(integrated_args.cfg)
     os.environ["CUDA_VISIBLE_DEVICES"] = integrated_args.gpu
-    assert torch.cuda.is_available(), "CPU is needed for prediction"
+    assert torch.cuda.is_available(), "GPU is needed for prediction"
 
     # =============================================================
     #  set seeds for randomization in TRAIN_TEST.yaml

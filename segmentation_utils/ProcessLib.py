@@ -9,9 +9,10 @@ import pandas as pd
 import multiprocessing as mp
 from scipy import ndimage, stats
 import pickle
-from skimage.morphology import h_maxima, watershed, binary_opening
+from skimage.morphology import h_maxima, binary_opening
+from skimage.segmentation import watershed
 from scipy.ndimage.morphology import binary_closing, distance_transform_edt
-from skimage.measure import marching_cubes_lewiner, mesh_surface_area
+# from skimage.measure import marching_cubes_lewiner, mesh_surface_area
 from scipy.spatial import Delaunay
 from scipy.stats import mode
 
@@ -28,14 +29,16 @@ def segment_membrane(para):
     embryo_name = para[0]
     file_path = para[1] # the path of segMemb file (binary segmentation result)
     egg_shell = para[2]
-    is_nuc_labelled=para[3]
-    mem_edt_treshold=para[4]
+    args=para[3]
     # print(para)
 
-    if is_nuc_labelled and mem_edt_treshold is not None:
+    if args.is_nuc_labelled and args.mem_edt_treshold is not None:
+        # print('nucleus position watershed and memebrane edt threshold')
         name_embryo_T = "_".join(os.path.basename(file_path).split("_")[0:2])
         # the segNuc file have only one pixel for each nuc, Dr. Cao will dialation to bigger (radius 8)
-        segNuc_file = os.path.join("./dataset/test", embryo_name, "SegNuc", name_embryo_T + "_segNuc.nii.gz")
+        segNuc_file = os.path.join(args.predict_data_path, embryo_name, "SegNuc", name_embryo_T + "_segNuc.nii.gz")
+        print('reading seg membrane ',file_path, 'seg nucleus file', segNuc_file)
+
 
         marker_volume = nib_load(segNuc_file)
         # marker_volume[memb_edt > 250] = 0  # delete died cells
@@ -74,14 +77,14 @@ def segment_membrane(para):
         #         watershed_seg[watershed_seg == i] = 0
 
         # save result
-        save_name = os.path.join("./output", embryo_name, "SegCell", name_embryo_T+"_segCell.nii.gz")
+        save_name = os.path.join('./OutputData', args.net + '_testing', embryo_name, "SegCell", name_embryo_T+"_segCell.nii.gz")
         nib_save(watershed_seg.astype(np.uint16), save_name)
 
-    elif is_nuc_labelled and mem_edt_treshold is not None:
+    elif args.is_nuc_labelled and args.mem_edt_treshold is not None:
         pass
-    elif not is_nuc_labelled and mem_edt_treshold is not None:
+    elif not args.is_nuc_labelled and args.mem_edt_treshold is not None:
         pass
-    elif not is_nuc_labelled and mem_edt_treshold is None:
+    elif not args.is_nuc_labelled and args.mem_edt_treshold is None:
         print('binary membrane ->> instance segmentation is_nuc_labelled False and mem_edt_treshold is None')
         image0=nib_load(file_path)
         # Check input is binary image
@@ -357,53 +360,53 @@ def get_largest_connected_region(embryo_mask):
 
     return valid_edt_mask0.astype(np.uint8)
 
-def get_contact_area(volume):
-    '''
-    Get the contact volume surface of the segmentation. The segmentation results should be watershed segmentation results
-    with a ***watershed line***.
-    :param volume: segmentation result
-    :return boundary_elements_uni: pairs of SegCell which contacts with each other
-    :return contact_area: the contact surface area corresponding to that in the the boundary_elements.
-    '''
+# def get_contact_area(volume):
+#     '''
+#     Get the contact volume surface of the segmentation. The segmentation results should be watershed segmentation results
+#     with a ***watershed line***.
+#     :param volume: segmentation result
+#     :return boundary_elements_uni: pairs of SegCell which contacts with each other
+#     :return contact_area: the contact surface area corresponding to that in the the boundary_elements.
+#     '''
+#
+#     cell_mask = volume != 0
+#     boundary_mask = (cell_mask == 0) & ndimage.binary_dilation(cell_mask)
+#     [x_bound, y_bound, z_bound] = np.nonzero(boundary_mask)
+#     boundary_elements = []
+#     for (x, y, z) in zip(x_bound, y_bound, z_bound):
+#         neighbors = volume[np.ix_(range(x-1, x+2),
+#                                          range(y-1, y+2),
+#                                          range(z-1, z+2))]
+#         neighbor_labels = list(np.unique(neighbors))
+#         neighbor_labels.remove(0)
+#         if len(neighbor_labels)==2:
+#             boundary_elements.append(neighbor_labels)
+#     boundary_elements_uni = list(np.unique(np.array(boundary_elements), axis=0))
+#     contact_area = []
+#     boundary_elements_uni_new = []
+#     for (label1, label2) in boundary_elements_uni:
+#         contact_mask = np.logical_and(ndimage.binary_dilation(volume == label1), ndimage.binary_dilation(volume == label2))
+#         contact_mask = np.logical_and(contact_mask, boundary_mask)
+#         if contact_mask.sum() > 4:
+#             verts, faces, _, _ = marching_cubes_lewiner(contact_mask)
+#             area = mesh_surface_area(verts, faces) / 2
+#             contact_area.append(area)
+#             boundary_elements_uni_new.append((label1, label2))
+#     return boundary_elements_uni_new, contact_area
 
-    cell_mask = volume != 0
-    boundary_mask = (cell_mask == 0) & ndimage.binary_dilation(cell_mask)
-    [x_bound, y_bound, z_bound] = np.nonzero(boundary_mask)
-    boundary_elements = []
-    for (x, y, z) in zip(x_bound, y_bound, z_bound):
-        neighbors = volume[np.ix_(range(x-1, x+2),
-                                         range(y-1, y+2),
-                                         range(z-1, z+2))]
-        neighbor_labels = list(np.unique(neighbors))
-        neighbor_labels.remove(0)
-        if len(neighbor_labels)==2:
-            boundary_elements.append(neighbor_labels)
-    boundary_elements_uni = list(np.unique(np.array(boundary_elements), axis=0))
-    contact_area = []
-    boundary_elements_uni_new = []
-    for (label1, label2) in boundary_elements_uni:
-        contact_mask = np.logical_and(ndimage.binary_dilation(volume == label1), ndimage.binary_dilation(volume == label2))
-        contact_mask = np.logical_and(contact_mask, boundary_mask)
-        if contact_mask.sum() > 4:
-            verts, faces, _, _ = marching_cubes_lewiner(contact_mask)
-            area = mesh_surface_area(verts, faces) / 2
-            contact_area.append(area)
-            boundary_elements_uni_new.append((label1, label2))
-    return boundary_elements_uni_new, contact_area
-
-def get_surface_area(cell_mask):
-    '''
-    get cell surface area
-    :param cell_mask: single cell mask
-    :return surface_are: cell's surface are
-    '''
-    # ball_structure = morphology.cube(3) #
-    # erased_mask = ndimage.binary_erosion(cell_mask, ball_structure, iterations=1)
-    # surface_area = np.logical_and(~erased_mask, cell_mask).sum()
-    verts, faces, _, _ = marching_cubes_lewiner(cell_mask)
-    surface = mesh_surface_area(verts, faces)
-
-    return surface
+# def get_surface_area(cell_mask):
+#     '''
+#     get cell surface area
+#     :param cell_mask: single cell mask
+#     :return surface_are: cell's surface are
+#     '''
+#     # ball_structure = morphology.cube(3) #
+#     # erased_mask = ndimage.binary_erosion(cell_mask, ball_structure, iterations=1)
+#     # surface_area = np.logical_and(~erased_mask, cell_mask).sum()
+#     verts, faces, _, _ = marching_cubes_lewiner(cell_mask)
+#     surface = mesh_surface_area(verts, faces)
+#
+#     return surface
 
 def delete_isolate_labels(discrete_edt):
     '''

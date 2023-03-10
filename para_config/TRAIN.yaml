@@ -32,13 +32,13 @@ workers: 8 # process to load training data
 is_using_labelled_nuc_edt: True #----biological constrainst---
 is_input_nuc_channel: True
 is_input_pixel_to_nuc_dis: False
-nuc_edt_threshold: 9
-mem_edt_threshold: 9 # 15 is from jf, I think it is good before 200-cell stage, maybe try 31
+nuc_edt_threshold: 15
+mem_edt_threshold: 15 # 15 is from jf, I think it is good before 200-cell stage, maybe try 31
 train_transforms: # for training
   # Contour 9 and 15 is from jf, I think it is good before 200-cell stage, maybe try 31
   Compose([
     RandomIntensityChange([0.1, 0.1]),
-    RandCrop((128,256,96)),
+    RandCrop((128,128,128)),
     RandomFlip(0),
     NumpyType((np.float32, np.float32, np.float32, np.float32))
     ])

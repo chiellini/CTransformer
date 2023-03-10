@@ -101,9 +101,11 @@ def main():
         #     if integrated_args.test_embryos is None:
         #         integrated_args.test_embryos = [name for name in os.listdir(root_path) if os.path.isdir(os.path.join(root_path, name))]
         Dataset = getattr(datasets, integrated_args.dataset_name)
-        test_set = Dataset(root=integrated_args.validate_data_path,
-                           transforms=integrated_args.test_transforms,
-                           suffix=integrated_args.suffix)
+        test_set = Dataset(root=integrated_args.predict_data_path,
+                           membrane_names=integrated_args.predicting_embryos,
+                           max_times=integrated_args.max_times,
+                           for_train=False,
+                           transforms=integrated_args.test_transforms)
         test_loader = DataLoader(
             dataset=test_set,
             batch_size=1,
@@ -118,7 +120,7 @@ def main():
         #  begin prediction
         # =============================================================
         #  Prepare (or clear) in order to update all files
-        saving_prediction_path=os.path.join('./OutputData', integrated_args.net+'_validation')
+        saving_prediction_path=os.path.join('./OutputData', integrated_args.net+'_testing')
         if not os.path.exists(saving_prediction_path):
             os.mkdir(saving_prediction_path)
         logging.info("-" * 50)
@@ -132,6 +134,8 @@ def main():
                 savepath=saving_prediction_path,  # output folder
                 embryo_names=test_set.get_embryo_names(),  # stack name lists
                 # snapsot=visualizer,  # whether keep snap
+                tiler_shape=integrated_args.tiler_shape,
+                tiler_overlap=integrated_args.tiler_overlap,
                 output_size=test_set.get_raw_size()
             )
 

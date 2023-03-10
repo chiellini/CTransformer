@@ -16,7 +16,7 @@ import io
 def nib_load(file_name):
     if not os.path.exists(file_name):
         raise IOError("Cannot find file {}".format(file_name))
-    return nib.load(file_name).get_data()
+    return nib.load(file_name).get_fdata()
 
 def read_original_cd_file(cd_file_path):
     df_nuc_tmp = pd.read_csv(cd_file_path, lineterminator="\n")

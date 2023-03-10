@@ -1,7 +1,8 @@
 # =================================
 # Parameters for prediction (Paras for training will be preserved)
 # =================================
-net: MDFNetBin #  Network used for prediction
+#  Network used for prediction
+net: MDFNetBin
 net_params:
   in_channels: 1
   n_first: 32
@@ -10,6 +11,9 @@ net_params:
   norm: in #sync_bn
   out_class: 1
 trained_model: ./ckpts/CMap_model_test_segmentation.pth
+dataset_name: MembPklTrainDataset
+seed: 1024
+
 get_memb_bin: False
 show_snap: False
 # Data parameters
@@ -21,21 +25,22 @@ raw_size: [94, 712, 512]
 # [205, 205, 255, 195, 195, 185, 220, 195, 195, 195, 140, 155]
 max_times: [240]
 
-
-
-
-
-
-
 # Resize((256, 356, 224)),
+tiler_shape: [256,256,256]
+tiler_overlap: [128,128,128]
+      #Resize((512, 768, 448)),
+
 test_transforms: # for testing
   Compose([
-    Resize((256, 356, 224)),
-    NumpyType((np.float32, np.float32)),
+      NumpyType((np.float32, np.float32)),
     ])
 
+get_cell: True
+is_nuc_labelled: True
+mem_edt_treshold: 15
 # =================================
 # Parameters for GUI data
 # =================================
-z_resolutions: [0.18] #  0.09 * int(94*0.43/0.09) / 224 = 0.18040178571
+z_resolutions: [0.09] # 0.09* [92*0.42/0.09:429] /214= 0.18056074766
+# 0.09 * [94 * 0.43/0.09] /448 = 0.09022321428
 gui_folder: ./gui
