@@ -15,7 +15,7 @@ from torch.utils.data import DataLoader
 import networks
 from data_utils import datasets
 import para_config.parser as parser_pack
-from segmentation_utils.prediction import validate_generating_segmemb
+from segmentation_utils.prediction import validate_generating_seg_memb
 from segmentation_utils.post_prediction import test_membrane2cell
 
 
@@ -49,11 +49,15 @@ integrated_args.gpu = str(integrated_args.gpu)
 # =========================================================
 def main():
     setproctitle.setproctitle(integrated_args.cfg)
-    os.environ["CUDA_VISIBLE_DEVICES"] = integrated_args.gpu
-    assert torch.cuda.is_available(), "CPU is needed for prediction"
+    # print(integrated_args.gpu)
+    # os.environ["CUDA_VISIBLE_DEVICES"] = integrated_args.gpu
+    # devices = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+    # print(devices)
+    assert torch.cuda.is_available(), "GPU is needed for prediction"
+
 
     # =============================================================
-    #  set seeds for randomization in TRAIN_TEST.yaml
+    #  set seeds for randomization in .yaml
     # =============================================================
     torch.manual_seed(integrated_args.seed)
     torch.cuda.manual_seed(integrated_args.seed)
@@ -109,7 +113,7 @@ def main():
         test_loader = DataLoader(
             dataset=test_set,
             batch_size=1,
-            shuffle=False,
+            # shuffle=True,
             # collate_fn=test_set.collate, # control how data is stacked
             num_workers=10,
             pin_memory=True
@@ -128,15 +132,15 @@ def main():
 
         # the file will save in the segMemb folder
         with torch.no_grad():
-            validate_generating_segmemb(
+            validate_generating_seg_memb(
                 valid_dataset=test_loader,  # dataset loader
                 model=model,  # model
                 savepath=saving_prediction_path,  # output folder
                 embryo_names=test_set.get_embryo_names(),  # stack name lists
                 # snapsot=visualizer,  # whether keep snap
-                tiler_shape=integrated_args.tiler_shape,
-                tiler_overlap=integrated_args.tiler_overlap,
-                output_size=test_set.get_raw_size()
+                tiler_shape=integrated_args.get('tiler_shape',None),
+                tiler_overlap=integrated_args.get('tiler_overlap',None),
+                output_size=integrated_args.get('output_size',test_set.get_raw_size())
             )
 
     if integrated_args.get_cell:

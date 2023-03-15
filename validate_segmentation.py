@@ -15,7 +15,7 @@ from torch.utils.data import DataLoader
 import networks
 from data_utils import datasets
 import para_config.parser as parser_pack
-from segmentation_utils.prediction import validate_generating_segmemb
+from segmentation_utils.prediction import validate_generating_seg_memb
 from segmentation_utils.post_prediction import test_membrane2cell
 
 
@@ -126,7 +126,7 @@ def main():
 
         # the file will save in the segMemb folder
         with torch.no_grad():
-            validate_generating_segmemb(
+            validate_generating_seg_memb(
                 valid_dataset=test_loader,  # dataset loader
                 model=model,  # model
                 savepath=saving_prediction_path,  # output folder

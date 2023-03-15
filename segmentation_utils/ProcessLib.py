@@ -37,6 +37,8 @@ def segment_membrane(para):
         name_embryo_T = "_".join(os.path.basename(file_path).split("_")[0:2])
         # the segNuc file have only one pixel for each nuc, Dr. Cao will dialation to bigger (radius 8)
         segNuc_file = os.path.join(args.predict_data_path, embryo_name, "SegNuc", name_embryo_T + "_segNuc.nii.gz")
+        print('binary membrane ->> instance segmentation is_nuc_labelled True and mem_edt is not none')
+
         print('reading seg membrane ',file_path, 'seg nucleus file', segNuc_file)
 
 

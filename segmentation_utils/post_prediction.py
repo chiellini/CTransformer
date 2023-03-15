@@ -14,6 +14,7 @@ def validate_membrane2cell(args):
     :param args: transform binary membrane to separate regions using multiple processes
     :return:
     '''
+    # for embryo_name in args
     file_names = glob.glob(os.path.join('./OutputData', args.net + '_testing', '*segMemb.nii.gz'))
     tmp_strs = [os.path.basename(path).split(".")[0].split('_') for path in file_names]
     embryo_names = [tmp_str[0] + '_' + tmp_str[1] for tmp_str in tmp_strs]
@@ -46,9 +47,11 @@ def test_membrane2cell(args):
             parameters.append([embryo_name, file_name, embryo_average_mask, args])
 
             # segment_membrane([embryo_name, file_name, embryo_mask])
-        mpPool = mp.Pool(int(mp.cpu_count()/4))
+        mp_cpu_num=int(mp.cpu_count()/4)
+        print('all cpu process is ',mp.cpu_count(),'we created ',mp_cpu_num)
+        mpPool = mp.Pool(mp_cpu_num)
         for _ in tqdm(mpPool.imap_unordered(segment_membrane, parameters), total=len(parameters),
-                      desc="{} membrane --> cell".format(embryo_name)):
+                      desc="{} membrane --> cell, all cpu process is {}, we created {}".format(embryo_name,str(mp.cpu_count()),str(mp_cpu_num))):
             pass
 
 # def combine_cells(args):
