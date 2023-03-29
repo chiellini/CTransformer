@@ -1,4 +1,3 @@
-
 #  import dependent library
 import os
 import glob
@@ -18,33 +17,34 @@ from scipy.stats import mode
 
 # import user defined library
 from utils.data_io import nib_load, nib_save
+
+
 # from utils.data_structure import construct_celltree
 
-#=========================================================================
+# =========================================================================
 #   main function for post prediction
-#=========================================================================
+# =========================================================================
 def segment_membrane(para):
     # using watershed instance segmentation
     # transform the binary segmentation (enhanced image) result to the single cell
     embryo_name = para[0]
-    file_path = para[1] # the path of segMemb file (binary segmentation result)
+    file_path = para[1]  # the path of segMemb file (memb segmentation result)
     egg_shell = para[2]
-    args=para[3]
+    args = para[3]
     # print(para)
 
-    if args.is_nuc_labelled and args.mem_edt_treshold is not None:
+    if args.get('is_nuc_labelled', False) and args.get('mem_edt_threshold', None) is not None:
         # print('nucleus position watershed and memebrane edt threshold')
         name_embryo_T = "_".join(os.path.basename(file_path).split("_")[0:2])
         # the segNuc file have only one pixel for each nuc, Dr. Cao will dialation to bigger (radius 8)
         segNuc_file = os.path.join(args.predict_data_path, embryo_name, "SegNuc", name_embryo_T + "_segNuc.nii.gz")
-        print('binary membrane ->> instance segmentation is_nuc_labelled True and mem_edt is not none')
+        print('binary membrane ->> instance segmentation is_nuc_labelled TTTTRUE and mem_edt is not none')
 
-        print('reading seg membrane ',file_path, 'seg nucleus file', segNuc_file)
-
+        print('reading seg membrane ', file_path, 'seg nucleus file', segNuc_file)
 
         marker_volume = nib_load(segNuc_file)
         # marker_volume[memb_edt > 250] = 0  # delete died cells
-        marker_volume = ndimage.morphology.grey_dilation(marker_volume, structure=np.ones((7, 7, 7))) - 1
+        marker_volume = ndimage.morphology.grey_dilation(marker_volume, structure=np.ones((16, 16, 16))) - 1
 
         # add background seeds
         marker_volume[0:2, :, :] = 10000
@@ -55,7 +55,7 @@ def segment_membrane(para):
         marker_volume[:, :, -3:-1] = 10000
         # Combine sisters
 
-        memb_edt = nib_load(file_path) # * egg_shell
+        memb_edt = nib_load(file_path)  # * egg_shell
         # =============== change to binary front distance ========================
         # center_mask = memb_edt > (memb_edt.max() * 0.90)
         # center_mask = get_largest_connected_region(center_mask)
@@ -63,8 +63,12 @@ def segment_membrane(para):
         # memb_edt = center_distance.max() - center_distance
 
         # add background seeds
-        memb_edt[0:3, :, :] = 0; memb_edt[:, 0:3, :] = 0; memb_edt[:, :, 0:3] = 0
-        memb_edt[-4:-1, :, :] = 0; memb_edt[:, -4:-1, :] = 0; memb_edt[:, :, -4:-1] = 0
+        memb_edt[0:3, :, :] = 0
+        memb_edt[:, 0:3, :] = 0
+        memb_edt[:, :, 0:3] = 0
+        memb_edt[-4:-1, :, :] = 0
+        memb_edt[:, -4:-1, :] = 0
+        memb_edt[:, :, -4:-1] = 0
 
         watershed_seg = watershed(memb_edt, marker_volume.astype(np.uint16), watershed_line=True)
         #  set background label as zero
@@ -79,20 +83,27 @@ def segment_membrane(para):
         #         watershed_seg[watershed_seg == i] = 0
 
         # save result
-        save_name = os.path.join('./OutputData', args.net + '_testing', embryo_name, "SegCell", name_embryo_T+"_segCell.nii.gz")
+        save_name = os.path.join('./OutputData', args.net + '_testing', embryo_name, "SegCell",
+                                 name_embryo_T + "_segCell.nii.gz")
         nib_save(watershed_seg.astype(np.uint16), save_name)
 
-    elif args.is_nuc_labelled and args.mem_edt_treshold is not None:
+    elif args.get('is_nuc_labelled', False) and args.get('mem_edt_threshold', None) is not None:
         pass
-    elif not args.is_nuc_labelled and args.mem_edt_treshold is not None:
-        pass
-    elif not args.is_nuc_labelled and args.mem_edt_treshold is None:
-        print('binary membrane ->> instance segmentation is_nuc_labelled False and mem_edt_treshold is None')
-        image0=nib_load(file_path)
+    elif not args.get('is_nuc_labelled', False):
+        print('binary membrane ->> instance segmentation is_nuc_labelled FFFFFALSE OR mem_edt_treshold is None')
+        name_embryo_T = "_".join(os.path.basename(file_path).split("_")[0:2])
+
+        image0 = nib_load(file_path)
         # Check input is binary image
         labels = np.unique(image0)
-        assert len(labels) == 2, 'Input of post-processing should be binary'
-        cell_bin_image = np.transpose(image0, [2, 1, 0])
+        if len(labels) != 2:
+            print('Input of post-processing NNNNNNOTTTTTTTT binary')
+            threhod_tmp = 256 * (args.get('mem_edt_threshold', 15) - 1) / args.get('mem_edt_threshold', 15)
+            image_tmp = np.zeros(image0.shape)
+            image_tmp[image0 > threhod_tmp] = 1
+        else:
+            image_tmp = image0
+        cell_bin_image = np.transpose(image_tmp, [2, 1, 0])
 
         cell_bin_image = (cell_bin_image == 0).astype(np.uint8)  # change it into cell based image (binary)
         memb_bin = (cell_bin_image == 0).astype(np.uint8)  # Get binary membrane image
@@ -100,13 +111,13 @@ def segment_membrane(para):
         # ===========================================================
         #               Construct weighted graphload ?
         # ===========================================================
-        print('constructing weighted graph load for ',embryo_name)
+        print('constructing weighted graph load for ', name_embryo_T)
         point_list, edge_list, edge_weight_list = construct_weighted_graph(cell_bin_image, local_max_h=1)
         # ===========================================================
         #               CLuster points based on their connections
         # ===========================================================
         # delete all edges that come cross the membrane
-        print('clustering all edges and delete crossed memebran edges ', embryo_name)
+        print('clustering all edges and delete crossed memebran edges ', name_embryo_T)
         valid_edge_list = [edge_list[i] for i in range(len(edge_weight_list)) if edge_weight_list[i] < 10]
         point_tomerge_list0 = []
         for one_edge in valid_edge_list:
@@ -140,7 +151,7 @@ def segment_membrane(para):
         # ===========================================================
         #               Seeded watershed segmentation
         # ===========================================================
-        print('doing watershed segmentation ', embryo_name)
+        print('doing watershed segmentation ', name_embryo_T)
         marker_volume0 = np.zeros_like(cell_bin_image, dtype=np.uint8)
         tem_point_list = np.transpose(np.array(point_list), [1, 0]).tolist()
         marker_volume0[tem_point_list[0], tem_point_list[1], tem_point_list[2]] = 1
@@ -155,7 +166,7 @@ def segment_membrane(para):
         # ===========================================================
         #  Deal with over segmentation based on clutered local maximum
         # ===========================================================
-        print('deleting the over segmentation based on clustered local maximum ',embryo_name)
+        print('deleting the over segmentation based on clustered local maximum ', name_embryo_T)
         merged_seg = watershed_seg.copy()
         for one_merged_points in point_tomerge_list:
             first_point = point_list[one_merged_points[0]]
@@ -179,18 +190,20 @@ def segment_membrane(para):
         # ===========================================================
         #  Save final result
         # ===========================================================
-        nib_save(merged_seg.transpose([2,1,0]),
-                 os.path.join(os.path.dirname(file_path), embryo_name + "_segCell.nii.gz"))
 
+        save_name = os.path.join('./OutputData', args.net + '_testing', embryo_name, "SegCell",
+                                 name_embryo_T + "_segCell.nii.gz")
+
+        nib_save(merged_seg.transpose([2, 1, 0]), save_name)
 
         print('Finished: ', embryo_name, 'segMemb ---> segCell !')
 
 
-#================================================================================
+# ================================================================================
 #       extra tools
-#================================================================================
+# ================================================================================
 #  construct local maximum graph
-def construct_weighted_graph(bin_image, local_max_h = 2):
+def construct_weighted_graph(bin_image, local_max_h=2):
     '''
     Construct edge weight graph from binary MembAndNuc.
     :param bin_image: cell binary MembAndNuc
@@ -208,19 +221,21 @@ def construct_weighted_graph(bin_image, local_max_h = 2):
     local_maxima_mask = h_maxima(bin_cell_edt, local_max_h)
     [maxima_x, maxima_y, maxima_z] = np.nonzero(local_maxima_mask)
     #  find boundary points to force large weight
-    x0 = np.where(maxima_x == 0)[0]; x1 = np.where(maxima_x == volume_shape[0] - 1)[0]
-    y0 = np.where(maxima_y == 0)[0]; y1 = np.where(maxima_y == volume_shape[1] - 1)[0]
-    z0 = np.where(maxima_z == 0)[0]; z1 = np.where(maxima_z == volume_shape[2] - 1)[0]
+    x0 = np.where(maxima_x == 0)[0];
+    x1 = np.where(maxima_x == volume_shape[0] - 1)[0]
+    y0 = np.where(maxima_y == 0)[0];
+    y1 = np.where(maxima_y == volume_shape[1] - 1)[0]
+    z0 = np.where(maxima_z == 0)[0];
+    z1 = np.where(maxima_z == volume_shape[2] - 1)[0]
     b_indx = np.concatenate((x0, y0, z0, x1, y1, z1), axis=None).tolist()
-
 
     point_list = np.stack((maxima_x, maxima_y, maxima_z), axis=1)
     tri_of_max = Delaunay(point_list)
     triangle_list = tri_of_max.simplices
     edge_list = []
     for i in range(triangle_list.shape[0]):
-        for j in range(triangle_list.shape[1]-1):
-            edge_list.append([triangle_list[i][j-1], triangle_list[i][j]])
+        for j in range(triangle_list.shape[1] - 1):
+            edge_list.append([triangle_list[i][j - 1], triangle_list[i][j]])
         edge_list.append([triangle_list[i][j], triangle_list[i][0]])
     # add edges for all boundary points
     for i in range(len(b_indx)):
@@ -235,7 +250,7 @@ def construct_weighted_graph(bin_image, local_max_h = 2):
     edge_weight_list = []
     for one_edge in edge_list:
         start_x0 = point_list[one_edge[0]]
-        end_x1   = point_list[one_edge[1]]
+        end_x1 = point_list[one_edge[1]]
         if (one_edge[0] in b_indx) and (one_edge[1] in b_indx):
             edge_weight = 0  # All edges between boundary points are set as zero
         elif (one_edge[0] in b_indx) or (one_edge[1] in b_indx):
@@ -247,24 +262,24 @@ def construct_weighted_graph(bin_image, local_max_h = 2):
 
     return point_list.tolist(), edge_list, edge_weight_list
 
+
 #  integrate along a line
 def line_weight_integral(x0, x1, weight_volume):
-
     # find all points between start and end
     inline_points = all_points_inline(x0, x1)
     points_num = inline_points.shape[0]
     line_weight = 0
     for i in range(points_num):
         point_weight = weight_volume[inline_points[i][0],
-                                    inline_points[i][1],
-                                    inline_points[i][2]]
+        inline_points[i][1],
+        inline_points[i][2]]
         line_weight = line_weight + point_weight
 
     return line_weight
 
+
 #  get all lines along a point
 def all_points_inline(x0, x1):
-
     d = np.diff(np.array((x0, x1)), axis=0)[0]
     j = np.argmax(np.abs(d))
     D = d[j]
@@ -272,6 +287,8 @@ def all_points_inline(x0, x1):
     return x0 + (np.outer(np.arange(aD + 1), d) + (aD >> 1)) // aD
 
     # backup points that should be labelled together
+
+
 def combine_background_maximum(point_weight_list):
     point_tomerge_list0 = []
     for one_edge in point_weight_list:
@@ -289,6 +306,8 @@ def combine_background_maximum(point_weight_list):
     return point_tomerge_list0
 
     #  combine local maximums inside the embryo
+
+
 def combine_inside_maximum(cluster1, cluster2):
     point_tomerge_list = []
     merged_cluster = []
@@ -306,6 +325,7 @@ def combine_inside_maximum(cluster1, cluster2):
         point_tomerge_list.append(list(cluster_final))
     return point_tomerge_list
 
+
 #  reverse over-segmentation with merged maximum.
 def reverse_seg_with_max_cluster(watershed_seg, init_list, max_cluster):
     merged_seg = watershed_seg.copy()
@@ -318,9 +338,10 @@ def reverse_seg_with_max_cluster(watershed_seg, init_list, max_cluster):
             merged_seg[watershed_seg == new_label] = one_label
         one_mask = merged_seg == one_label
         one_mask_closed = ndimage.binary_closing(one_mask)
-        merged_seg[one_mask_closed!=0] = one_label
+        merged_seg[one_mask_closed != 0] = one_label
 
     return merged_seg
+
 
 #  set all boundary torched labels as zero
 def set_boundary_zero(pre_seg):
@@ -330,16 +351,21 @@ def set_boundary_zero(pre_seg):
     :return:
     '''
     opened_mask = binary_opening(pre_seg)
-    pre_seg[opened_mask==0] = 0
+    pre_seg[opened_mask == 0] = 0
     seg_shape = pre_seg.shape
     boundary_mask = np.zeros_like(pre_seg, dtype=np.uint8)
-    boundary_mask[0:2, :, :] = 1; boundary_mask[:, 0:2, :] = 1; boundary_mask[:, :, 0:2] = 1
-    boundary_mask[seg_shape[0]-1:, :, :] = 1; boundary_mask[:, seg_shape[1]-1:, :] = 1; boundary_mask[:, :, seg_shape[2]-1:] = 1
+    boundary_mask[0:2, :, :] = 1;
+    boundary_mask[:, 0:2, :] = 1;
+    boundary_mask[:, :, 0:2] = 1
+    boundary_mask[seg_shape[0] - 1:, :, :] = 1;
+    boundary_mask[:, seg_shape[1] - 1:, :] = 1;
+    boundary_mask[:, :, seg_shape[2] - 1:] = 1
     boundary_labels = np.unique(pre_seg[boundary_mask != 0])
     for boundary_label in boundary_labels:
         pre_seg[pre_seg == boundary_label] = 0
 
     return pre_seg
+
 
 #   filter over-segmentation with binary nucleus loc
 def cell_filter_with_nucleus(cell_seg, nuc_seg):
@@ -351,16 +377,18 @@ def cell_filter_with_nucleus(cell_seg, nuc_seg):
 
     return cell_seg
 
+
 def get_largest_connected_region(embryo_mask):
     label_structure = np.ones((3, 3, 3))
     embryo_mask = ndimage.morphology.binary_closing(embryo_mask, structure=label_structure)
-    [labelled_regions, _]= ndimage.label(embryo_mask, label_structure)
+    [labelled_regions, _] = ndimage.label(embryo_mask, label_structure)
     count_label = np.bincount(labelled_regions.flat)
     count_label[0] = 0
     valid_edt_mask0 = (labelled_regions == np.argmax(count_label))
     valid_edt_mask0 = ndimage.morphology.binary_closing(valid_edt_mask0)
 
     return valid_edt_mask0.astype(np.uint8)
+
 
 # def get_contact_area(volume):
 #     '''
@@ -415,7 +443,7 @@ def delete_isolate_labels(discrete_edt):
     delete all unconnected binary SegMemb
     '''
     label_structure = np.ones((3, 3, 3))
-    [labelled_edt, _]= ndimage.label(discrete_edt, label_structure)
+    [labelled_edt, _] = ndimage.label(discrete_edt, label_structure)
 
     # get the largest connected label
     [most_label, _] = stats.mode(labelled_edt[discrete_edt == discrete_edt.max()], axis=None)
@@ -425,13 +453,13 @@ def delete_isolate_labels(discrete_edt):
     filtered_edt = np.copy(discrete_edt)
     filtered_edt[valid_edt_mask == 0] = 0
 
-
     return filtered_edt
 
-#================================================================
+
+# ================================================================
 #   get egg shell
-#================================================================
-def get_eggshell(raw_image_dir,wide_type_embryo_names,wide_type_name, hollow=False):
+# ================================================================
+def get_eggshell(raw_image_dir, wide_type_embryo_names, wide_type_name, hollow=False):
     '''
     Get eggshell of specific embryo
     :param embryo_name:
@@ -447,10 +475,14 @@ def get_eggshell(raw_image_dir,wide_type_embryo_names,wide_type_name, hollow=Fal
 
     embryo_mask = otsu3d(embryo_sum)
     embryo_mask = get_largest_connected_region(embryo_mask)
-    embryo_mask[0:2, :, :] = False; embryo_mask[:, 0:2, :] = False; embryo_mask[:, :, 0:2] = False
-    embryo_mask[-3:, :, :] = False; embryo_mask[:, -3:, :] = False; embryo_mask[:, :, -3:] = False
+    embryo_mask[0:2, :, :] = False;
+    embryo_mask[:, 0:2, :] = False;
+    embryo_mask[:, :, 0:2] = False
+    embryo_mask[-3:, :, :] = False;
+    embryo_mask[:, -3:, :] = False;
+    embryo_mask[:, :, -3:] = False
     if hollow:
-        dilated_mask = ndimage.morphology.binary_dilation(embryo_mask, np.ones((3,3,3)), iterations=2)
+        dilated_mask = ndimage.morphology.binary_dilation(embryo_mask, np.ones((3, 3, 3)), iterations=2)
         eggshell_mask = np.logical_and(dilated_mask, ~embryo_mask)
         return eggshell_mask.astype(np.uint8)
     return embryo_mask.astype(np.uint8)
@@ -459,20 +491,20 @@ def get_eggshell(raw_image_dir,wide_type_embryo_names,wide_type_name, hollow=Fal
 def otsu3d(gray):
     # raw membrane gii.gz
     pixel_number = gray.shape[0] * gray.shape[1] * gray.shape[2]
-    mean_weigth = 1.0/pixel_number
-    his, bins = np.histogram(gray, np.arange(0,257))
+    mean_weigth = 1.0 / pixel_number
+    his, bins = np.histogram(gray, np.arange(0, 257))
     final_thresh = -1
     final_value = -1
     intensity_arr = np.arange(256)
-    for t in bins[1:-1]: # This goes from 1 to 254 uint8 range (Pretty sure wont be those values)
+    for t in bins[1:-1]:  # This goes from 1 to 254 uint8 range (Pretty sure wont be those values)
         pcb = np.sum(his[:t])
         pcf = np.sum(his[t:])
         Wb = pcb * mean_weigth
         Wf = pcf * mean_weigth
 
-        mub = np.sum(intensity_arr[:t]*his[:t]) / float(pcb)
-        muf = np.sum(intensity_arr[t:]*his[t:]) / float(pcf)
-        #print mub, muf
+        mub = np.sum(intensity_arr[:t] * his[:t]) / float(pcb)
+        muf = np.sum(intensity_arr[t:] * his[t:]) / float(pcf)
+        # print mub, muf
         value = Wb * Wf * (mub - muf) ** 2
 
         if value > final_value:
@@ -584,7 +616,7 @@ def otsu3d(gray):
 #         #     # combine_division_mp([embryo, file_name, nuc_files[i], cell_files[i], cell_tree, overwrite, number_dict, name_dict])
 #         # mpPool = mp.Pool(mp.cpu_count() - 1)
 #         # for _ in tqdm(mpPool.imap_unordered(combine_division_mp, parameters), total=len(parameters), desc=embryo):
-        #     pass
+#     pass
 
 def combine_division_mp(para):
     embryo = para[0]
@@ -609,11 +641,9 @@ def combine_division_mp(para):
     output_seg_cell = seg_cell.copy()
     cell_labels = np.unique(seg_cell).tolist()
 
-
-
     for one_label in labels:
         one_times = cell_tree[name_dict[one_label]].data.get_time()
-        if any(time < t for time in one_times): # if previous division exist
+        if any(time < t for time in one_times):  # if previous division exist
             continue
         if (one_label in processed_labels):
             continue
@@ -626,8 +656,6 @@ def combine_division_mp(para):
 
         if (one_label not in cell_labels) or (another_label not in cell_labels):
             continue
-
-
 
         x0 = np.stack(np.where(seg_nuc == one_label)).squeeze().tolist()
         x1 = np.stack(np.where(seg_nuc == another_label)).squeeze().tolist()
@@ -650,6 +678,7 @@ def combine_division_mp(para):
         seg_save_file = cell_file
     nib_save(output_seg_cell, seg_save_file)
 
+
 # get t from file name
 def filename2t(filename):
     base_name = os.path.basename(filename)
@@ -664,7 +693,7 @@ def line_weight_integral(x0, x1, weight_volume):
     line_weight = 0
     for i in range(points_num):
         point_weight = weight_volume[inline_points[i][0],
-                                    inline_points[i][1],
-                                    inline_points[i][2]]
+        inline_points[i][1],
+        inline_points[i][2]]
         line_weight = line_weight + point_weight
     return line_weight
