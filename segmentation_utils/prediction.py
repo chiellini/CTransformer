@@ -137,7 +137,7 @@ def validating_seg_memb(validation_dataloader, model, savepath, embryo_names,pos
 
         #  binary prediction
         # =============for regression to save as binary segmentation only======================
-        prob_threshold = 0.2
+        prob_threshold = 0.8
         pred_bin[pred_bin > prob_threshold] = 1
         pred_bin[pred_bin < prob_threshold] = 0
         embryo_name, tp = embryo_names[i].split('_')[:2]
