@@ -13,10 +13,10 @@ from .ProcessLib import delete_isolate_labels
 from utils.data_io import nib_save
 
 
-def validate_generating_seg_memb(valid_dataset, model, output_size, savepath, embryo_names, tiler_shape, tiler_overlap):
+def test_generating_seg_memb(test_dataloader, model, output_size, savepath, embryo_names, tiler_shape, tiler_overlap):
     model.eval()  # grantee the model is not training
     runtimes = []
-    for valida_data_idx, data in enumerate(tqdm(valid_dataset, desc="Generating binary or distance membrane:")):
+    for valida_data_idx, data in enumerate(tqdm(test_dataloader, desc="Generating binary or distance membrane:")):
         # if valida_data_idx == 0:
         #     print('go through first to avoid model failure')
         #     _ = model(data[0])
@@ -113,19 +113,16 @@ def validate_generating_seg_memb(valid_dataset, model, output_size, savepath, em
         nib_save(pred_bin_save, save_path)
 
 
-def validate(valid_loader, model, savepath=None, names=None, scoring=False, verbose=False, save_format=".nii.gz",
-             snapsot=None, postprocess=False, size=None):
+def validating_seg_memb(validation_dataloader, model, savepath, embryo_names,postprocess=False, output_size=None):
     model.eval()
     runtimes = []
-    for i, data in enumerate(tqdm(valid_loader, desc="Getting binary membrane:")):
-        if scoring:
-            target_cpu = data["seg_memb"][0, 0, :, :, :].numpy() if scoring else None
-            x, target = data["raw_memb"], data["seg_memb"]  #
-        else:
-            x, nuc = data[0:2]  #
+    for i, data in enumerate(tqdm(validation_dataloader, desc="Getting binary membrane:")):
+        print(data[0].shape)
+        x = data[0]  #
         #  go through the network
         start_time = time.time()
-        pred_bin = model(x, nuc)
+        pred_bins=model(x)
+        pred_bin = pred_bins[0]
         elapsed_time = time.time() - start_time
         runtimes.append(elapsed_time)
         #  Regression only has one channel
@@ -136,21 +133,24 @@ def validate(valid_loader, model, savepath=None, names=None, scoring=False, verb
         #  binary prediction
         pred_bin = pred_bin.cpu().numpy()
         pred_bin = pred_bin.squeeze().transpose([1, 2, 0])
-        pred_bin = resize(pred_bin.astype(np.float), size, mode='constant', cval=0, order=0, anti_aliasing=False)
+        pred_bin = resize(pred_bin.astype(float), output_size, mode='constant', cval=0, order=0, anti_aliasing=False)
 
+        #  binary prediction
+        # =============for regression to save as binary segmentation only======================
+        prob_threshold = 0.2
+        pred_bin[pred_bin > prob_threshold] = 1
+        pred_bin[pred_bin < prob_threshold] = 0
+        embryo_name, tp = embryo_names[i].split('_')[:2]
+        save_path = os.path.join(savepath, embryo_name + '_' + tp + "_segMemb.nii.gz")
+        nib_save(pred_bin.astype(np.uint8), save_path)
+        # ========================================================================================
         #  post process
         if postprocess == True:
-            pass  #
+            pass  # do more image processing on binary or distance map
 
-        #  save volume and snapshot data
-        if snapsot is not None:
-            x = x.cpu().numpy()
-            x = x.transpose([0, 1, 3, 4, 2])
-            image_dict = dict(Raw=x[0, 0, :, 100, :], output_bin=pred_bin[:, 100, :])
-            snapsot.show_current_images(image_dict)
-        if savepath is not None:
-            if "npy" in save_format.lower():
-                np.save(os.path.join(savepath, names[i].split("_")[0], "SegMemb", names[i] + "_segMemb"), pred_bin)
-            elif "nii.gz" in save_format.lower():
-                save_path = os.path.join(savepath, names[i].split("_")[0], "SegMemb", names[i] + "_segMemb.nii.gz")
-                nib_save((pred_bin * 256).astype(np.int16), save_path)
+        # distance map prediction
+        # ==========================================================================
+        # embryo_name,tp=embryo_names[i].split('_')[:2]
+        # save_path = os.path.join(savepath,  embryo_name+'_'+tp+ "_segMemb.nii.gz")
+        # nib_save((pred_bin * 256).astype(np.uint8), save_path)
+        # ====================================================================

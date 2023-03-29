@@ -31,10 +31,12 @@ def segment_membrane(para):
     egg_shell = para[2]
     args=para[3]
     # print(para)
+    name_embryo_T = "_".join(os.path.basename(file_path).split("_")[0:2])
+    print(args.get('mem_edt_treshold', None))
+    if args.is_nuc_labelled and args.get('mem_edt_treshold',None) is not None:
+        print('binary membrane ->> instance segmentation is_nuc_labelled True and mem_edt_treshold is not None')
 
-    if args.is_nuc_labelled and args.mem_edt_treshold is not None:
         # print('nucleus position watershed and memebrane edt threshold')
-        name_embryo_T = "_".join(os.path.basename(file_path).split("_")[0:2])
         # the segNuc file have only one pixel for each nuc, Dr. Cao will dialation to bigger (radius 8)
         segNuc_file = os.path.join(args.predict_data_path, embryo_name, "SegNuc", name_embryo_T + "_segNuc.nii.gz")
         print('binary membrane ->> instance segmentation is_nuc_labelled True and mem_edt is not none')
@@ -79,14 +81,21 @@ def segment_membrane(para):
         #         watershed_seg[watershed_seg == i] = 0
 
         # save result
-        save_name = os.path.join('./OutputData', args.net + '_testing', embryo_name, "SegCell", name_embryo_T+"_segCell.nii.gz")
+        if args.is_validation:
+            save_name = os.path.join('./OutputData', args.net + '_testing', name_embryo_T+"_segCell.nii.gz")
+        else:
+            save_name = os.path.join('./OutputData', args.net + '_testing', embryo_name, "SegCell", name_embryo_T+"_segCell.nii.gz")
         nib_save(watershed_seg.astype(np.uint16), save_name)
 
-    elif args.is_nuc_labelled and args.mem_edt_treshold is not None:
+    elif args.is_nuc_labelled and args.get('mem_edt_treshold',None) is not None:
+        print('binary membrane ->> instance segmentation is_nuc_labelled True and mem_edt_treshold is not None')
+
         pass
-    elif not args.is_nuc_labelled and args.mem_edt_treshold is not None:
+    elif not args.is_nuc_labelled and args.get('mem_edt_treshold',None) is not None:
+        print('binary membrane ->> instance segmentation is_nuc_labelled False and mem_edt_treshold is None')
+
         pass
-    elif not args.is_nuc_labelled and args.mem_edt_treshold is None:
+    elif not args.is_nuc_labelled and args.get('mem_edt_treshold',None) is None:
         print('binary membrane ->> instance segmentation is_nuc_labelled False and mem_edt_treshold is None')
         image0=nib_load(file_path)
         # Check input is binary image
@@ -100,13 +109,13 @@ def segment_membrane(para):
         # ===========================================================
         #               Construct weighted graphload ?
         # ===========================================================
-        print('constructing weighted graph load for ',embryo_name)
+        print('constructing weighted graph load for ',name_embryo_T)
         point_list, edge_list, edge_weight_list = construct_weighted_graph(cell_bin_image, local_max_h=1)
         # ===========================================================
         #               CLuster points based on their connections
         # ===========================================================
         # delete all edges that come cross the membrane
-        print('clustering all edges and delete crossed memebran edges ', embryo_name)
+        print('clustering all edges and delete crossed memebran edges ', name_embryo_T)
         valid_edge_list = [edge_list[i] for i in range(len(edge_weight_list)) if edge_weight_list[i] < 10]
         point_tomerge_list0 = []
         for one_edge in valid_edge_list:
@@ -140,7 +149,7 @@ def segment_membrane(para):
         # ===========================================================
         #               Seeded watershed segmentation
         # ===========================================================
-        print('doing watershed segmentation ', embryo_name)
+        print('doing watershed segmentation ', name_embryo_T)
         marker_volume0 = np.zeros_like(cell_bin_image, dtype=np.uint8)
         tem_point_list = np.transpose(np.array(point_list), [1, 0]).tolist()
         marker_volume0[tem_point_list[0], tem_point_list[1], tem_point_list[2]] = 1
@@ -155,7 +164,7 @@ def segment_membrane(para):
         # ===========================================================
         #  Deal with over segmentation based on clutered local maximum
         # ===========================================================
-        print('deleting the over segmentation based on clustered local maximum ',embryo_name)
+        print('deleting the over segmentation based on clustered local maximum ',name_embryo_T)
         merged_seg = watershed_seg.copy()
         for one_merged_points in point_tomerge_list:
             first_point = point_list[one_merged_points[0]]
@@ -168,7 +177,7 @@ def segment_membrane(para):
             one_mask_closed = ndimage.binary_closing(one_mask)
             merged_seg[one_mask_closed != 0] = one_label
         # Set background as 0
-        background_label = mode(merged_seg, axis=None)[0][0]
+        background_label = mode(merged_seg, axis=None,keepdims=True)[0][0]
         merged_seg[merged_seg == background_label] = 0
         merged_seg = set_boundary_zero(merged_seg)
         # ===========================================================
@@ -179,11 +188,12 @@ def segment_membrane(para):
         # ===========================================================
         #  Save final result
         # ===========================================================
-        nib_save(merged_seg.transpose([2,1,0]),
-                 os.path.join(os.path.dirname(file_path), embryo_name + "_segCell.nii.gz"))
-
-
-        print('Finished: ', embryo_name, 'segMemb ---> segCell !')
+        if args.is_validation:
+            save_name = os.path.join('./OutputData', args.net + '_testing', name_embryo_T+"_segCell.nii.gz")
+        else:
+            save_name = os.path.join('./OutputData', args.net + '_testing', embryo_name, "SegCell", name_embryo_T+"_segCell.nii.gz")
+        nib_save(merged_seg.transpose([2,1,0]),save_name)
+        print('Finished: ', name_embryo_T, 'segMemb ---> segCell !')
 
 
 #================================================================================
