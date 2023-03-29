@@ -13,7 +13,9 @@ from .transforms import Compose, RandCrop, RandomFlip, NumpyType, RandomRotation
     RandomIntensityChange
 from .augmentations import contour_distance, contour_distance_for_nuc_and_mem
 
-
+# =======================================
+#  Import membrane datasets for testing
+# =======================================
 class MembPklTestDataset(Dataset):
     """
     not to include different groundtruth here
@@ -147,7 +149,10 @@ class MembPklTestDataset(Dataset):
     def get_embryo_names(self):
         return self.file_names
 
-
+# =======================================
+#  Import membrane datasets for
+#  evaluation and validation
+# =======================================
 class MembPklValidateDataset(Dataset):
     """
     not to include different groundtruth here
@@ -180,7 +185,7 @@ class MembPklValidateDataset(Dataset):
 
     def __getitem__(self, item):
         stack_name = self.file_names[item]
-        loaded_dict = None
+        loaded_dict = False
         # print(self.suffix,'self.suffix is *.nii.gz ',self.suffix is '*.nii.gz')
         if self.suffix == '.pkl':
             with open(self.paths[item], 'rb') as fp:
@@ -289,7 +294,7 @@ class MembPklValidateDataset(Dataset):
 
 
 # =======================================
-#  Import membrane datasets
+#  Import membrane datasets for training
 # =======================================
 #   data format: dict([raw_memb, raw_nuc, seg_nuc, 'seg_memb, seg_cell'])
 class MembPklTrainDataset(Dataset):
@@ -329,7 +334,7 @@ class MembPklTrainDataset(Dataset):
 
     def __getitem__(self, item):
         stack_name = self.file_names[item]
-        print('loading ', self.paths[item])
+        # print('loading ', self.paths[item])
         with open(self.paths[item], 'rb') as fp:
             loaded_dict = pickle.load(fp)  # Choose whether to need nucleus stack
 
@@ -369,7 +374,7 @@ class MembPklTrainDataset(Dataset):
 
             elif not self.is_input_nuc_channel:
                 if self.mem_edt_threshold:
-                    print('--getting edt of raw mem and labeled grouptruth--', item, stack_name)
+                    # print('--getting edt of raw mem and labeled grouptruth--', item, stack_name)
                     labelled_memb = contour_distance(loaded_dict["seg_memb"], d_threshold=self.mem_edt_threshold)
                 else:
                     labelled_memb = loaded_dict["seg_memb"]

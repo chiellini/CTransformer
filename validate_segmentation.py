@@ -15,9 +15,8 @@ from torch.utils.data import DataLoader
 import networks
 from data_utils import datasets
 import para_config.parser as parser_pack
-from segmentation_utils.prediction import validate_generating_seg_memb
-from segmentation_utils.post_prediction import test_membrane2cell
-
+from segmentation_utils.prediction import validating_seg_memb
+from segmentation_utils.post_prediction import validate_membrane2cell
 
 # validate the model on validation dataset
 
@@ -31,7 +30,7 @@ parser.add_argument("--mode", default=1, type=int, help="0 -- cross-validation o
 parser.add_argument("--gpu", default="0", type=str, help="GPUs used for training")
 parser.add_argument("--ckpts", default="./ckpts", type=str, help="Training model directory")
 parser.add_argument("--suffix", default="*.nii.gz", type=str, help="Suffix used fo filter data")
-parser.add_argument("--save_format", default="nii", type=str, help="Format of saved file")
+parser.add_argument("--save_format", default="nii.gz", type=str, help="Format of saved file")
 
 ## parse arguments
 integrated_args = parser.parse_args()
@@ -101,18 +100,18 @@ def main():
         #     if integrated_args.test_embryos is None:
         #         integrated_args.test_embryos = [name for name in os.listdir(root_path) if os.path.isdir(os.path.join(root_path, name))]
         Dataset = getattr(datasets, integrated_args.dataset_name)
-        test_set = Dataset(root=integrated_args.validate_data_path,
+        validation_dataset = Dataset(root=integrated_args.validate_data_path,
                            transforms=integrated_args.test_transforms,
                            suffix=integrated_args.suffix)
-        test_loader = DataLoader(
-            dataset=test_set,
+        validation_loader = DataLoader(
+            dataset=validation_dataset,
             batch_size=1,
             shuffle=False,
             # collate_fn=test_set.collate, # control how data is stacked
-            num_workers=10,
+            num_workers=1,
             pin_memory=True
         )
-        print('data validationing ', test_set.get_embryo_names(),len(test_set),'raw size', test_set.get_raw_size())
+        print('data validationing ', validation_dataset.get_embryo_names(),len(validation_dataset),'raw size', validation_dataset.get_raw_size())
 
         # =============================================================
         #  begin prediction
@@ -126,15 +125,13 @@ def main():
 
         # the file will save in the segMemb folder
         with torch.no_grad():
-            validate_generating_seg_memb(
-                valid_dataset=test_loader,  # dataset loader
+            validating_seg_memb(
+                validation_dataloader=validation_loader,  # dataset loader
                 model=model,  # model
                 savepath=saving_prediction_path,  # output folder
-                embryo_names=test_set.get_embryo_names(),  # stack name lists
+                embryo_names=validation_dataset.get_embryo_names(),
                 # snapsot=visualizer,  # whether keep snap
-                tiler_shape=integrated_args.tiler_shape,
-                tiler_overlap=integrated_args.tiler_overlap,
-                output_size=test_set.get_raw_size()
+                output_size=validation_dataset.get_raw_size(),
             )
 
     if integrated_args.get_cell:

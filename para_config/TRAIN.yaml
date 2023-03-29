@@ -4,9 +4,9 @@
 train_data_dir: ./DataSource/mem_labelled
 train_embryos: [170614plc1p1, 170704plc1p1]  # embryos used for training.
 max_times: [94,135]
-net: DMFNet #  Network used for training.
+net: TopoDMFNet #  Network used for training.
 net_params: # network parameters - import
-  in_channels: 2 # MRI have 4, now we are using raw_memb, raw_nuc, waiting pixel_to_nuc_dis
+  in_channels: 1 # MRI have 4, now we are using raw_memb, raw_nuc, waiting pixel_to_nuc_dis
   n_first: 32
   conv_channels: 64
   groups: 16
@@ -14,8 +14,9 @@ net_params: # network parameters - import
   out_class: 1
 #mse_loss
 criterion: membrane_weighted_mse_loss
-criterion_kwargs:
-  weight_type: square
+is_loss_use_topo: True
+#criterion_kwargs:
+#  weight_type: square
 dataset_name: MembPklTrainDataset
 seed: 1024
 batch_size: 1
@@ -30,10 +31,10 @@ opt_params:
   amsgrad: true
 workers: 8 # process to load training data
 is_using_labelled_nuc_edt: True #----biological constrainst---
-is_input_nuc_channel: True
+is_input_nuc_channel: False
 is_input_pixel_to_nuc_dis: False
-nuc_edt_threshold: 15
-mem_edt_threshold: 15 # 15 is from jf, I think it is good before 200-cell stage, maybe try 31
+nuc_edt_threshold: 9
+mem_edt_threshold: 9 # 15 is from jf, I think it is good before 200-cell stage, maybe try 31
 train_transforms: # for training
   # Contour 9 and 15 is from jf, I think it is good before 200-cell stage, maybe try 31
   Compose([

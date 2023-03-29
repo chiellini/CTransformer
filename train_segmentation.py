@@ -23,6 +23,7 @@ import networks
 from data_utils import datasets
 from data_utils.sampler import CycleSampler
 from data_utils.data_util_func import init_fn
+from train_utils.loss_func import calTopoLoss
 from train_utils.criterions import mse_loss, generalized_dice_loss
 
 cudnn.benchmark = True  # let auto-tuner find the most efficient network (used in fixed network.)
@@ -155,7 +156,8 @@ def main():
         raw_mem_nuc_transformed, labeled_mem_nuc_gt = data[:2]
         print('input of network raw data shape: ',raw_mem_nuc_transformed.shape, '<-> labelled data shape: ', raw_mem_nuc_transformed.shape)
         # print('inpur distribution ', np.)
-        output_pred = this_network(raw_mem_nuc_transformed)
+        # todo : different dimension output for different network
+        output_pred,output_topo = this_network(raw_mem_nuc_transformed)
 
         # print('ouput of the network shape: ',output_pred.shape)
         # print(torch.unique(labeled_mem_nuc_gt))
@@ -164,8 +166,18 @@ def main():
 
 
         # todo : create your own lost func
+        loss_topo=0
+        loss_x_xde=0
         if integrated_args.criterion_kwargs is not None:
             loss = this_criterion(output_pred, labeled_mem_nuc_gt,**integrated_args.criterion_kwargs)
+            # print('segmentation loss', loss)
+            if integrated_args.get('is_loss_use_topo',False):
+                # print(np.unique(raw_mem_nuc_transformed[0,0,:,:,:].cpu().numpy()))
+                # print(np.unique(output_topo[0,0,:,:,:].cpu().detach().numpy()))
+                loss_topo = calTopoLoss(output_pred*256, labeled_mem_nuc_gt,dimension=3)
+                loss_x_xde = 0.000001*((output_topo[0,0,:,:,:]*256-raw_mem_nuc_transformed[0,0,:,:,:])**2).mean()
+                # print(loss_topo,loss_x_xde)
+                loss=loss+loss_topo+loss_x_xde
         else:
             loss = this_criterion(output_pred, labeled_mem_nuc_gt)
 
@@ -177,16 +189,16 @@ def main():
         # =============================================================
         #   Show mmiddle results
         if integrated_args.show_image_freq > 0 and (i % integrated_args.show_image_freq) == 0:
-            image_dict = dict(Raw=raw_mem_nuc_transformed[0, 0, :, :, 60].float(),
-                              target_bin=labeled_mem_nuc_gt[0, 0, :, :, 60].float(),
-                              output_bin0=output_pred[0, 0, :, :, 60].float(),
-                                output_bin1 = output_pred[0, 1, :, :, 60].float())
+            image_dict = dict(Raw=raw_mem_nuc_transformed[0, 0, :, :, 30].float(),
+                              target_bin=labeled_mem_nuc_gt[0, 0, :, :, 30].float(),
+                              output_bin0=output_pred[0, 0, :, :, 30].float(),
+                                output_bin1 = output_topo[0, 0, :, :, 30].float())
 
             visualizer.show_current_images(image_dict)
 
         if integrated_args.show_loss_freq > 0 and (i % integrated_args.show_loss_freq) == 0:
             visualizer.plot_current_losses(progress_ratio=(i + 1) / enum_batches,
-                                           losses=dict(loss_bin=loss.item(), loss=loss.item()))
+                                           losses=dict(loss=loss.item(), loss_topo=loss_topo.item(),loss_x_xde=loss_x_xde.item()))
         # =============================================================
 
         #  save trained model
@@ -218,6 +230,7 @@ def adjust_learning_rate(optimizer, epoch, MAX_EPOCHES, INIT_LR, power=0.9):  # 
             param_group['lr'] = round(INIT_LR * np.power(1 - (epoch) / MAX_EPOCHES, power), 8)
         else:
             param_group['lr'] = round(fluctuation_coefficient * INIT_LR * np.power(1 - (epoch) / MAX_EPOCHES, power), 8)
+
 
 
 if __name__ == "__main__":

@@ -16,20 +16,22 @@ def validate_membrane2cell(args):
     '''
     # for embryo_name in args
     file_names = glob.glob(os.path.join('./OutputData', args.net + '_testing', '*segMemb.nii.gz'))
-    tmp_strs = [os.path.basename(path).split(".")[0].split('_') for path in file_names]
-    embryo_names = [tmp_str[0] + '_' + tmp_str[1] for tmp_str in tmp_strs]
     # embryo_average_mask = get_eggshell(raw_image_dir=args.validate_data_path,wide_type_embryo_names=embryo_names)
     embryo_average_mask = None
     parameters = []
-    for tmpidx, file_name in enumerate(file_names):
-        parameters.append([embryo_names[tmpidx], file_name, embryo_average_mask, args.is_nuc_labelled,
-                           args.get('mem_edt_threshold', None)])
-        # segment_membrane([embryo_name, file_name, embryo_mask])
-    mpPool = mp.Pool(mp.cpu_count() - 1)
-    for _ in tqdm(mpPool.imap_unordered(segment_membrane, parameters), total=len(parameters),
-                  desc="{} membrane --> cell".format(' validating cmap ')):
-        pass
+    for file_name in file_names:
+        # parameters.append([embryo_name, file_name, embryo_average_mask, args.is_nuc_labelled,args.get('mem_edt_threshold', None),args.predict_data_path])
+        parameters.append([None, file_name, embryo_average_mask, args])
 
+        # segment_membrane([embryo_name, file_name, embryo_mask])
+    mp_cpu_num = int(mp.cpu_count() / 4)
+    print('all cpu process is ', mp.cpu_count(), 'we created ', mp_cpu_num)
+    mpPool = mp.Pool(mp_cpu_num)
+    for _ in tqdm(mpPool.imap_unordered(segment_membrane, parameters), total=len(parameters),
+                  desc="{} membrane --> cell, all cpu process is {}, we created {}".format('validating embryo',
+                                                                                           str(mp.cpu_count()),
+                                                                                           str(mp_cpu_num))):
+        pass
 
 def test_membrane2cell(args):
     '''
