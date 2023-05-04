@@ -105,11 +105,9 @@ def main():
     dataset_class_name = getattr(datasets, integrated_args.dataset_name)
     # load the dataset with the dataset_name in datasets by ourselves
     # specify the transforms in datasets if integrated_args.train_transforms(TRAIN.yaml) is None
-    train_set = dataset_class_name(membrane_names=integrated_args.train_embryos,
-                                          root=integrated_args.train_data_dir,
+    train_set = dataset_class_name(root=integrated_args.train_data_dir,
                                           nuc_edt_threshold=integrated_args.get('nuc_edt_threshold',None),
                                           mem_edt_threshold=integrated_args.get('mem_edt_threshold',None),
-                                          max_times=integrated_args.max_times,
                                           is_labelled_nuc=integrated_args.is_labelled_nuc,
                                           # under training, membrane labelled is neccessary
                                           is_input_pixel_to_nuc_dis=integrated_args.is_input_pixel_to_nuc_dis,
@@ -157,7 +155,12 @@ def main():
         print('input of network raw data shape: ',raw_mem_nuc_transformed.shape, '<-> labelled data shape: ', raw_mem_nuc_transformed.shape)
         # print('inpur distribution ', np.)
         # todo : different dimension output for different network
-        output_pred,output_topo = this_network(raw_mem_nuc_transformed)
+        outputs=this_network(raw_mem_nuc_transformed)
+        if len(outputs)>1:
+            output_pred,output_topo = outputs
+        else:
+            output_pred=outputs
+            output_topo=outputs
 
         # print('ouput of the network shape: ',output_pred.shape)
         # print(torch.unique(labeled_mem_nuc_gt))
@@ -167,19 +170,24 @@ def main():
 
         # todo : create your own lost func
         loss_topo=0
-        loss_x_xde=0
+        # loss_x_xde=0
         if integrated_args.criterion_kwargs is not None:
-            loss = this_criterion(output_pred, labeled_mem_nuc_gt,**integrated_args.criterion_kwargs)
+            loss_mse = this_criterion(output_pred, labeled_mem_nuc_gt,**integrated_args.criterion_kwargs)
             # print('segmentation loss', loss)
             if integrated_args.get('is_loss_use_topo',False):
                 # print(np.unique(raw_mem_nuc_transformed[0,0,:,:,:].cpu().numpy()))
                 # print(np.unique(output_topo[0,0,:,:,:].cpu().detach().numpy()))
-                loss_topo = calTopoLoss(output_pred*256, labeled_mem_nuc_gt,dimension=3)
-                loss_x_xde = 0.000001*((output_topo[0,0,:,:,:]*256-raw_mem_nuc_transformed[0,0,:,:,:])**2).mean()
-                # print(loss_topo,loss_x_xde)
-                loss=loss+loss_topo+loss_x_xde
+                loss_topo = 0.000001 * calTopoLoss(output_pred*256, labeled_mem_nuc_gt,dimension=3)
+                # loss_x_xde = 0.000001*((output_topo[0,0,:,:,:]*256-raw_mem_nuc_transformed[0,0,:,:,:])**2).mean()
+                print(loss_topo,loss_mse)
+                loss=loss_mse+loss_topo
+            else:
+                loss=loss_mse
+                loss_topo=loss_mse
+                # loss_x_xde=loss
         else:
             loss = this_criterion(output_pred, labeled_mem_nuc_gt)
+            loss_mse=loss
 
         #  backward
         this_optimizer.zero_grad()
@@ -198,7 +206,7 @@ def main():
 
         if integrated_args.show_loss_freq > 0 and (i % integrated_args.show_loss_freq) == 0:
             visualizer.plot_current_losses(progress_ratio=(i + 1) / enum_batches,
-                                           losses=dict(loss=loss.item(), loss_topo=loss_topo.item(),loss_x_xde=loss_x_xde.item()))
+                                           losses=dict(loss=loss.item(), loss_topo=loss_topo.item(),loss_geometry=loss_mse.item()))
         # =============================================================
 
         #  save trained model
@@ -210,7 +218,7 @@ def main():
                 optim_dict=this_optimizer.state_dict()
             ), file_name)
 
-        logging.info("Iter {0:}, Epoch {1:.4f}, Loss {2:.7f}".format(i + 1, (i + 1) / enum_batches, loss.item()))
+        logging.info("Iter {0:}, Epoch {1:.4f}, Loss {2:.7f},topo Loss {2:.7f}".format(i + 1, (i + 1) / enum_batches, loss.item(),loss_topo.item()))
 
     #  save the last model
     i = num_iters + integrated_args.start_iter

@@ -136,13 +136,13 @@ class DMFUnit(nn.Module):
         # add shortcut
         shortcut = x
         if hasattr(self, "conv1x1x1_shortcut"):
-            print('conv1x1x1_shortcut',x.shape, shortcut.shape)
+            # print('conv1x1x1_shortcut',x.shape, shortcut.shape)
             shortcut = self.conv1x1x1_shortcut(shortcut)
         elif hasattr(self, "conv2x2x2_shortcut"):
-            print('conv2x2x2_shortcut',x.shape, shortcut.shape)
+            # print('conv2x2x2_shortcut',x.shape, shortcut.shape)
 
             shortcut = self.conv2x2x2_shortcut(shortcut)
-        print(h.shape)
+        # print(h.shape)
         return h + shortcut
 
 

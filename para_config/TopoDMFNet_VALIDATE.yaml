@@ -35,3 +35,4 @@ test_transforms: # for testing
 z_resolutions: [0.18] #  0.09 * int(94*0.43/0.09) / 224 = 0.18040178571
 gui_folder: ./gui
 is_nuc_labelled: False
+mem_edt_threshold: 9

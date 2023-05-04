@@ -27,4 +27,4 @@ def calTopoLoss(pred_obj, true_obj,dimension):
     # ])
     #
     # topo_loss += topo_reg.mean()
-    return 0.000001 * topo_loss
+    return topo_loss

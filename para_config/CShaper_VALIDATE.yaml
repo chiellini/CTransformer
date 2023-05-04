@@ -1,0 +1,38 @@
+# =================================
+# Parameters for prediction (Paras for training will be preserved)
+# =================================
+net: DMFNet #  Network used for prediction
+net_params: # network parameters - import
+  in_channels: 1 # MRI have 4, now we are using raw_memb, raw_nuc, waiting pixel_to_nuc_dis
+  n_first: 32
+  conv_channels: 64
+  groups: 16
+  norm: in # batch normalization? instance normalization? group normalization? synchronized batch normalization?
+  out_class: 1
+dataset_name: MembPklValidateDataset
+trained_model: ./ckpts/CShaper_DMFNet_128_ephochs_100.pth
+seed: 1024
+
+
+get_memb_bin: True
+get_cell: True
+show_snap: False
+
+# Data parameters
+is_validation: True
+validate_data_path: ./DataSource/validation_data
+prediction_save_path: ./OutputData/
+
+test_transforms: # for testing
+  Compose([
+    Resize((192, 288, 160)),
+    NumpyType((np.float32, np.float32)),
+    ])
+
+# =================================
+# Parameters for GUI data
+# =================================
+z_resolutions: [0.18] #  0.09 * int(94*0.43/0.09) / 224 = 0.18040178571
+gui_folder: ./gui
+is_nuc_labelled: False
+mem_edt_threshold: 9

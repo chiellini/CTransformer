@@ -122,13 +122,14 @@ def validating_seg_memb(validation_dataloader, model, savepath, embryo_names,pos
         #  go through the network
         start_time = time.time()
         pred_bins=model(x)
-        pred_bin = pred_bins[0]
+        print(len(pred_bins))
+        pred_bin = pred_bins[0] if len(pred_bins)>1 else pred_bins
         elapsed_time = time.time() - start_time
         runtimes.append(elapsed_time)
         #  Regression only has one channel
-        if pred_bin.shape[1] > 1:
-            pred_bin = delete_isolate_labels(pred_bin)
-            pred_bin = pred_bin.argmax(1)  # [channel, height, width, depth]
+        # if pred_bin.shape[1] > 1:
+        #     pred_bin = delete_isolate_labels(pred_bin)
+        #     pred_bin = pred_bin.argmax(1)  # [channel, height, width, depth]
 
         #  binary prediction
         pred_bin = pred_bin.cpu().numpy()
@@ -137,12 +138,12 @@ def validating_seg_memb(validation_dataloader, model, savepath, embryo_names,pos
 
         #  binary prediction
         # =============for regression to save as binary segmentation only======================
-        prob_threshold = 0.8
-        pred_bin[pred_bin > prob_threshold] = 1
-        pred_bin[pred_bin < prob_threshold] = 0
-        embryo_name, tp = embryo_names[i].split('_')[:2]
-        save_path = os.path.join(savepath, embryo_name + '_' + tp + "_segMemb.nii.gz")
-        nib_save(pred_bin.astype(np.uint8), save_path)
+        # prob_threshold = 0.8
+        # pred_bin[pred_bin > prob_threshold] = 1
+        # pred_bin[pred_bin < prob_threshold] = 0
+        # embryo_name, tp = embryo_names[i].split('_')[:2]
+        # save_path = os.path.join(savepath, embryo_name + '_' + tp + "_segMemb.nii.gz")
+        # nib_save(pred_bin.astype(np.uint8), save_path)
         # ========================================================================================
         #  post process
         if postprocess == True:
@@ -150,7 +151,7 @@ def validating_seg_memb(validation_dataloader, model, savepath, embryo_names,pos
 
         # distance map prediction
         # ==========================================================================
-        # embryo_name,tp=embryo_names[i].split('_')[:2]
-        # save_path = os.path.join(savepath,  embryo_name+'_'+tp+ "_segMemb.nii.gz")
-        # nib_save((pred_bin * 256).astype(np.uint8), save_path)
+        embryo_name,tp=embryo_names[i].split('_')[:2]
+        save_path = os.path.join(savepath,  embryo_name+'_'+tp+ "_segMemb.nii.gz")
+        nib_save((pred_bin * 256).astype(np.uint8), save_path)
         # ====================================================================

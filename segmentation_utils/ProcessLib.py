@@ -95,13 +95,14 @@ def segment_membrane(para):
 
         pass
     elif not args.get('is_nuc_labelled', False):
-        print('binary membrane ->> instance segmentation is_nuc_labelled False and mem_edt_treshold is None')
+        print('binary membrane ->> instance segmentation is_nuc_labelled False')
         image0=nib_load(file_path)
         # Check input is binary image
         labels = np.unique(image0)
         if len(labels) != 2:
-            print('Input of post-processing NNNNNNOTTTTTTTT binary')
-            threhod_tmp = 256 * (args.get('mem_edt_threshold', 15) - 2) / args.get('mem_edt_threshold', 15)
+            print('Input of post-processing NNNNNNOTTTTTTTT binary, 0.8 threshold')
+            # threhod_tmp = 256 * (args.get('mem_edt_threshold', 15) - 2) / args.get('mem_edt_threshold', 15)
+            threhod_tmp = 256 *0.8
             image_tmp = np.zeros(image0.shape)
             image_tmp[image0 > threhod_tmp] = 1
         else:

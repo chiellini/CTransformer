@@ -1,10 +1,10 @@
 # =================================
 # Parameters for training
 # =================================
-train_data_dir: ./DataSource/mem_labelled
-train_embryos: [170614plc1p1, 170704plc1p1]  # embryos used for training.
-max_times: [94,135]
-net: TopoDMFNet #  Network used for training.
+train_data_dir: ./DataSource/TrainingandEvaluation/training
+#train_embryos: [170614plc1p1, 170704plc1p1]  # embryos used for training.
+#max_times: [94,135]
+net: DMFNet #  Network used for training.
 net_params: # network parameters - import
   in_channels: 1 # MRI have 4, now we are using raw_memb, raw_nuc, waiting pixel_to_nuc_dis
   n_first: 32
@@ -30,7 +30,7 @@ opt_params:
   weight_decay: 1e-5
   amsgrad: true
 workers: 8 # process to load training data
-is_using_labelled_nuc_edt: True #----biological constrainst---
+is_using_labelled_nuc_edt: False #----togological constrainst loss---
 is_input_nuc_channel: False
 is_input_pixel_to_nuc_dis: False
 nuc_edt_threshold: 9
