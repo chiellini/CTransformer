@@ -33,7 +33,7 @@ this_parameters = argparse.ArgumentParser()
 this_parameters.add_argument('-cfg', '--cfg', default='TRAIN', required=True, type=str,
                              help='Your detailed configuration of the network')
 this_parameters.add_argument('-gpu', '--gpu', default='0', type=str, required=True,
-                             help='Supprot one GPU & multiple GPUs.')
+                             help='support one GPU & multiple GPUs.')
 # todo : are you kiding? default is equal to 1?
 this_parameters.add_argument('-restore', '--restore', default='', type=str)
 this_parameters.add_argument('--show_image_freq', default=20, type=int, help="frequency of showing MembAndNuc")
@@ -152,16 +152,19 @@ def main():
         # todo : how to train? not yet add seg nuc into network
         # assert integrated_args.is_mem
         raw_mem_nuc_transformed, labeled_mem_nuc_gt = data[:2]
-        print('input of network raw data shape: ',raw_mem_nuc_transformed.shape, '<-> labelled data shape: ', raw_mem_nuc_transformed.shape)
+        print('input of network raw data shape: ',raw_mem_nuc_transformed.shape, '<-> labelled data shape: ', labeled_mem_nuc_gt.shape)
         # print('inpur distribution ', np.)
         # todo : different dimension output for different network
         outputs=this_network(raw_mem_nuc_transformed)
+        print(len(outputs))
         if len(outputs)>1:
             output_pred,output_topo = outputs
         else:
             output_pred=outputs
             output_topo=outputs
-
+        if output_pred.shape[1]>1:
+            output_pred=output_pred[:,:1,:,:,:]
+        print(output_pred.shape)
         # print('ouput of the network shape: ',output_pred.shape)
         # print(torch.unique(labeled_mem_nuc_gt))
         # print(output_pred)
@@ -172,12 +175,18 @@ def main():
         loss_topo=0
         # loss_x_xde=0
         if integrated_args.criterion_kwargs is not None:
+            # vnet get 2 channel output, use the first channel!!!
             loss_mse = this_criterion(output_pred, labeled_mem_nuc_gt,**integrated_args.criterion_kwargs)
             # print('segmentation loss', loss)
             if integrated_args.get('is_loss_use_topo',False):
                 # print(np.unique(raw_mem_nuc_transformed[0,0,:,:,:].cpu().numpy()))
                 # print(np.unique(output_topo[0,0,:,:,:].cpu().detach().numpy()))
-                loss_topo = 0.000001 * calTopoLoss(output_pred*256, labeled_mem_nuc_gt,dimension=3)
+                print(len(torch.unique(output_pred)))
+                if len(torch.unique(output_pred))>2:
+                    output_pred=output_pred*256
+                # elif output_pred.shape[1]>1:
+
+                loss_topo = 0.000001 * calTopoLoss(output_pred, labeled_mem_nuc_gt,dimension=3)
                 # loss_x_xde = 0.000001*((output_topo[0,0,:,:,:]*256-raw_mem_nuc_transformed[0,0,:,:,:])**2).mean()
                 print(loss_topo,loss_mse)
                 loss=loss_mse+loss_topo

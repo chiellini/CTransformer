@@ -1,17 +1,19 @@
 # =================================
 # Parameters for training
 # =================================
-train_data_dir: ./DataSource/mem_labelled
-train_embryos: [170614plc1p1, 170704plc1p1]  # embryos used for training.
-max_times: [94,135]
+train_data_dir: ./DataSource/TrainingandEvaluation/training
+#train_embryos: [170614plc1p1, 170704plc1p1]  # embryos used for training.
+#max_times: [94,135]
 net: VNet #  Network used for training.
 net_params: # network parameters - import
   in_channels: 1 # MRI have 4, now we are using raw_memb, raw_nuc, waiting pixel_to_nuc_dis
 
-criterion: vnet_softmax_dice_score
+criterion: membrane_weighted_mse_loss
 #criterion_kwargs:
 #  weight_type: square
-dataset_name: MembPklTrainDataset
+dataset_name: MembNiigzTrainDataset
+is_loss_use_topo: False
+
 seed: 1024
 batch_size: 1
 num_epochs: 100
@@ -30,7 +32,7 @@ is_input_pixel_to_nuc_dis: False
 # beside cshaper, cmap, cellatlas, no edt in other method,
 # if edt args is None, there is no edt (binary segmentaiton)
 #nuc_edt_threshold: 9
-#mem_edt_threshold: 9 # 15 is from jf, I think it is good before 200-cell stage, maybe try 31
+mem_edt_threshold: 3 # 15 is from jf, I think it is good before 200-cell stage, maybe try 31
 train_transforms: # for training
   # Contour 9 and 15 is from jf, I think it is good before 200-cell stage, maybe try 31
   Compose([

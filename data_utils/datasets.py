@@ -297,7 +297,7 @@ class MembPklValidateDataset(Dataset):
 #  Import membrane datasets for training
 # =======================================
 #   data format: dict([raw_memb, raw_nuc, seg_nuc, 'seg_memb, seg_cell'])
-class MembPklTrainDataset(Dataset):
+class MembNiigzTrainDataset(Dataset):
     """
     not to include different groundtruth here
     """
@@ -466,7 +466,7 @@ class MembPklTrainDataset(Dataset):
 #  Import membrane datasets
 # =======================================
 #   data format: dict([raw_memb, raw_nuc, seg_nuc, 'seg_memb, seg_cell'])
-class MemNucEdtTrainDataset(MembPklTrainDataset):
+class MemNucEdtTrainDataset(MembNiigzTrainDataset):
     """
     include different groundtruth here
     """

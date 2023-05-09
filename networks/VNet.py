@@ -61,7 +61,8 @@ class InputTransition(nn.Module):
 
     def forward(self, x):
         # do we want a PRELU here as well?
-        out = self.bn1(self.conv1(x))
+        out_tmp = self.conv1(x)
+        out = self.bn1(out_tmp)
         # split input in to 16 channels
         x16 = torch.cat((x, x, x, x, x, x, x, x,
                          x, x, x, x, x, x, x, x), 1)  # input channel should match the output size
@@ -194,3 +195,12 @@ class VNet(nn.Module):
         out = self.up_tr32(out, out16)
         out = self.out_tr(out)
         return out
+
+if __name__ == '__main__':
+#     net = VNet()
+#     print(net)
+#     input = torch.randn(8, 1, 128, 128, 128)
+#     output = net(input)
+#     print(output.shape)
+    print(torch.__version__)
+    print(torch.cuda.is_available())
