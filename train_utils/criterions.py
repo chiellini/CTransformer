@@ -150,8 +150,8 @@ def softmax_dice_score(predict, target, eps=1e-8):
 
 #
 def vnet_softmax_dice_score(predict, target, eps=1e-8):
-    num = 2 * (predict[:,0,:,:,:] * target).sum() + eps
-    den = torch.pow(predict[:,0,:,:,:],2).sum() + torch.pow(target,2).sum() + eps
+    num = 2 * (predict * target).sum() + eps
+    den = torch.pow(predict,2).sum() + torch.pow(target,2).sum() + eps
     # maximaze num / den
     return 1/(num / den)
 

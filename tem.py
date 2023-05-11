@@ -1,42 +1,37 @@
 
 # import dependency library
-import random
-import collections
+# import random
+# import collections
 import torch
+# import numpy as np
+# from scipy import ndimage
+# from skimage.transform import resize
+# from scipy.ndimage.morphology import distance_transform_edt
+
+
 import numpy as np
-from scipy import ndimage
-from skimage.transform import resize
-from scipy.ndimage.morphology import distance_transform_edt
+from gtda.homology import CubicalPersistence
+from gtda.diagrams import PairwiseDistance
 
-def main():
-    class Base(object):
-        #  sample random variables
-        def sample(self, *shape):
-            return shape
+def calculate_wasserstein_distance(tensor1, tensor2):
+    # Create a CubicalPersistence transformer
+    cp = CubicalPersistence()
 
-        #  define transformation actions
-        def tf(self, image_list, k=0):  # By default, img is formatted as list as [raw, target]
-            ## If reuse is set as True, no sampling is needed
-            return image_list
+    # Compute the persistence diagrams for the input tensors
+    dgm1 = cp.fit_transform(tensor1[np.newaxis, ...])[0]
+    dgm2 = cp.fit_transform(tensor2[np.newaxis, ...])[0]
 
-        # define how to call tf, all the subclass will have this function
-        # they can be called, and then execute the override tf function
-        def __call__(self, image_list, dim=3, reuse_pros=False):  #
-            print('base executed',image_list)
-            # resampling parameters and set self properties
-            if not reuse_pros:
-                raw_im = image_list if isinstance(image_list, np.ndarray) else image_list[0] # read raw image
-                shape = raw_im.shape
-                assert len(shape) == 3, "only support 3-dim data"
-                self.sample(*shape)
+    # Create a PairwiseDistance transformer to calculate the Wasserstein distance
+    pwd = PairwiseDistance(metric='wasserstein', metric_params={'p': 2})
 
-            if isinstance(image_list, collections.Sequence): # raw_mem, labeled_mem, labeled_nuc
-                return [self.tf(x, k) for k, x in enumerate(image_list)]
-            else:
-                return self.tf(image_list)
+    # Calculate the Wasserstein distance between the persistence diagrams
+    wasserstein_dist = pwd.fit_transform([dgm1, dgm2])[0, 1]
 
-    a=Base()
-    a(10)
+    return wasserstein_dist
 
-if __name__ == "__main__":
-    main()
+# Example usage
+tensor1 = np.random.rand(112, 128, 176)
+tensor2 = np.random.rand(112, 128, 176)
+
+wasserstein_dist = calculate_wasserstein_distance(tensor1, tensor2)
+print(f'Wasserstein distance: {wasserstein_dist}')

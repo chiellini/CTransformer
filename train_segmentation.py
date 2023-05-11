@@ -32,9 +32,8 @@ cudnn.benchmark = True  # let auto-tuner find the most efficient network (used i
 this_parameters = argparse.ArgumentParser()
 this_parameters.add_argument('-cfg', '--cfg', default='TRAIN', required=True, type=str,
                              help='Your detailed configuration of the network')
-this_parameters.add_argument('-gpu', '--gpu', default='0', type=str, required=True,
+this_parameters.add_argument('-gpu', '--gpu', default=['0'], type=str,
                              help='support one GPU & multiple GPUs.')
-# todo : are you kiding? default is equal to 1?
 this_parameters.add_argument('-restore', '--restore', default='', type=str)
 this_parameters.add_argument('--show_image_freq', default=20, type=int, help="frequency of showing MembAndNuc")
 this_parameters.add_argument('--show_loss_freq', default=5, type=int, help="frequency of showing loss")
@@ -42,10 +41,11 @@ this_parameters.add_argument('--show_loss_freq', default=5, type=int, help="freq
 ## parse arguments
 this_args = this_parameters.parse_args()
 integrated_args = parser_pack.ParserUse(this_args.cfg, log='train').add_args(this_args)
-integrated_args.gpu = str(integrated_args.gpu)
+# integrated_args.gpu = list(integrated_args.gpu)
 
 path_cpkts = integrated_args.makedir()
-integrated_args.path_resume = os.path.join(path_cpkts, integrated_args.net, integrated_args.restore)
+integrated_args.path_resume = os.path.join(path_cpkts, integrated_args.restore)
+print(integrated_args.path_resume)
 
 if integrated_args.show_image_freq > 0 or integrated_args.show_loss_freq > 0:
     visualizer = Visualizer(1)
@@ -56,7 +56,8 @@ def main():
     from Dr. CAO, modified by zelin
     :return:
     """
-    os.environ["CUDA_VISIBLE_DEVICES"] = integrated_args.gpu
+    # print(type(integrated_args.gpu))
+    # os.environ["CUDA_VISIBLE_DEVICES"] = integrated_args.gpu
 
     # =====================================================
     #   set seed for randomization
@@ -71,8 +72,19 @@ def main():
     # =====================================================
     Network = getattr(networks, integrated_args.net)
     this_model = Network(**integrated_args.net_params)
-
-    this_network = torch.nn.DataParallel(this_model).cuda()  # instance
+    if torch.cuda.device_count() > 1 and len(integrated_args.gpu) > 1:
+        print("Using", torch.cuda.device_count(), "GPUs!")
+        # Set the device to the first GPU
+        device = torch.device("cuda:0")
+        # Create a model and move it to the first GPU
+        this_network = this_model.to(device)
+        # Use DataParallel to wrap the model and use multiple GPUs
+        this_network = torch.nn.DataParallel(this_network)
+    else:
+        print("Using only one GPU")
+        device = torch.device("cuda:0" if torch.cuda.is_available() else "cpu")
+        this_network = this_model.to(device)
+    # this_network = torch.nn.DataParallel(this_model).cuda()  # instance
     # print(this_model, this_network)
     # make_dot(this_network,params=dict(this_model.named_parameters()))
     # todo : how to adjust?modify? Adam or SGD?
@@ -80,14 +92,14 @@ def main():
     this_criterion = getattr(criterions, integrated_args.criterion)
 
     # =====================================================
-    #  resume network todo: no need now
+    #  resume network
     # =====================================================
     msg = ""  # msg to log
     if integrated_args.path_resume is not None:
         if os.path.isfile(integrated_args.path_resume):
             print("==>Loading checking point '{}'".format(integrated_args.path_resume))
             checkpoint = torch.load(integrated_args.path_resume)
-            integrated_args.start_iter = checkpoint("iter")
+            integrated_args.start_iter = checkpoint["iter"]
             this_network.load_state_dict(checkpoint["state_dict"])
             this_optimizer.load_state_dict(checkpoint["optim_dict"])
             msg = "==>Finish loading checkpoint {}".format(integrated_args.path_resume)
@@ -95,8 +107,9 @@ def main():
             msg = "==>!!! Cannot find checkpoint at {}".format(integrated_args.path_resume)
     else:
         msg = "-" * 20 + "New training" + "-" * 20
-    msg += "\n" + str(integrated_args)
-    logging.info(integrated_args)
+    print(msg)
+    # msg += "\n" + str(integrated_args)
+    # logging.info(integrated_args)
 
     # =====================================================
     #  set dataset loader
@@ -152,11 +165,12 @@ def main():
         # todo : how to train? not yet add seg nuc into network
         # assert integrated_args.is_mem
         raw_mem_nuc_transformed, labeled_mem_nuc_gt = data[:2]
+        # labeled_mem_nuc_gt
         print('input of network raw data shape: ',raw_mem_nuc_transformed.shape, '<-> labelled data shape: ', labeled_mem_nuc_gt.shape)
         # print('inpur distribution ', np.)
         # todo : different dimension output for different network
         outputs=this_network(raw_mem_nuc_transformed)
-        print(len(outputs))
+        # print(len(outputs))
         if len(outputs)>1:
             output_pred,output_topo = outputs
         else:
@@ -164,7 +178,7 @@ def main():
             output_topo=outputs
         if output_pred.shape[1]>1:
             output_pred=output_pred[:,:1,:,:,:]
-        print(output_pred.shape)
+        # print(output_pred.shape)
         # print('ouput of the network shape: ',output_pred.shape)
         # print(torch.unique(labeled_mem_nuc_gt))
         # print(output_pred)
@@ -176,17 +190,20 @@ def main():
         # loss_x_xde=0
         if integrated_args.criterion_kwargs is not None:
             # vnet get 2 channel output, use the first channel!!!
+            # print(torch.max(output_pred))
+            # print(torch.max(labeled_mem_nuc_gt))
+
             loss_mse = this_criterion(output_pred, labeled_mem_nuc_gt,**integrated_args.criterion_kwargs)
             # print('segmentation loss', loss)
             if integrated_args.get('is_loss_use_topo',False):
                 # print(np.unique(raw_mem_nuc_transformed[0,0,:,:,:].cpu().numpy()))
                 # print(np.unique(output_topo[0,0,:,:,:].cpu().detach().numpy()))
-                print(len(torch.unique(output_pred)))
+                # print(len(torch.unique(output_pred)))
                 if len(torch.unique(output_pred))>2:
                     output_pred=output_pred*256
                 # elif output_pred.shape[1]>1:
 
-                loss_topo = 0.000001 * calTopoLoss(output_pred, labeled_mem_nuc_gt,dimension=3)
+                loss_topo = 0.000001 * calTopoLoss(output_pred, labeled_mem_nuc_gt,dimension=3,is_cpu=True)
                 # loss_x_xde = 0.000001*((output_topo[0,0,:,:,:]*256-raw_mem_nuc_transformed[0,0,:,:,:])**2).mean()
                 print(loss_topo,loss_mse)
                 loss=loss_mse+loss_topo
@@ -206,10 +223,11 @@ def main():
         # =============================================================
         #   Show mmiddle results
         if integrated_args.show_image_freq > 0 and (i % integrated_args.show_image_freq) == 0:
-            image_dict = dict(Raw=raw_mem_nuc_transformed[0, 0, :, :, 30].float(),
-                              target_bin=labeled_mem_nuc_gt[0, 0, :, :, 30].float(),
-                              output_bin0=output_pred[0, 0, :, :, 30].float(),
-                                output_bin1 = output_topo[0, 0, :, :, 30].float())
+            slice_num=raw_mem_nuc_transformed.shape[-1]//2
+            image_dict = dict(Raw=raw_mem_nuc_transformed[0, 0, :, :, slice_num].float(),
+                              target_bin=labeled_mem_nuc_gt[0, 0, :, :, slice_num].float(),
+                              output_bin0=output_pred[0, 0, :, :, slice_num].float(),
+                                output_bin1 = output_topo[0, 0, :, :, slice_num].float())
 
             visualizer.show_current_images(image_dict)
 
