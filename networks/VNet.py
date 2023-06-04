@@ -53,20 +53,24 @@ def _make_nConv(nchan, depth, elu):
 ##             input translation layers
 ##===============================================================
 class InputTransition(nn.Module):
-    def __init__(self, input_channel, outChans, elu):
+    def __init__(self, input_channel, out_channel,elu):
         super(InputTransition, self).__init__()
-        self.conv1 = nn.Conv3d(input_channel, 16, kernel_size=5, padding=2)
-        self.bn1 = ContBatchNorm3d(16)
-        self.relu1 = ELUCons(elu, 16)
+        self.conv1 = nn.Conv3d(input_channel, out_channel, kernel_size=5, padding=2)
+        self.bn1 = ContBatchNorm3d(out_channel)
+        self.relu1 = ELUCons(elu, out_channel)
 
     def forward(self, x):
         # do we want a PRELU here as well?
+        # print(x.shape)
         out_tmp = self.conv1(x)
         out = self.bn1(out_tmp)
         # split input in to 16 channels
+        # careful here!
         x16 = torch.cat((x, x, x, x, x, x, x, x,
-                         x, x, x, x, x, x, x, x), 1)  # input channel should match the output size
+                         # x, x, x, x, x, x, x, x
+                         ), 1)  # input channel should match the output size
         out = self.relu1(torch.add(out, x16))  # Input to convolution after the concatenation
+        # print(out.shape)
         return out
 
 
@@ -126,8 +130,8 @@ class OutputTransition(nn.Module):
         super(OutputTransition, self).__init__()
         self.conv1 = nn.Conv3d(inChans, 2, kernel_size=5, padding=2)
         self.bn1 = ContBatchNorm3d(2)
+        self.relu1 = ELUCons(elu, 1)
         self.conv2 = nn.Conv3d(2, 2, kernel_size=1)
-        self.relu1 = ELUCons(elu, 2)
         if nll:
             self.softmax = F.log_softmax
         else:
@@ -135,6 +139,7 @@ class OutputTransition(nn.Module):
 
     def forward(self, x):
         # convolve 32 down to 2 channels
+        # print(x.shape)
         out = self.relu1(self.bn1(self.conv1(x)))
         out = self.conv2(out)
 
@@ -143,7 +148,7 @@ class OutputTransition(nn.Module):
         # flatten
         # out = out.view(out.numel() // 2, 2)
         # print(out.shape)
-        out = self.softmax(out, dim=1)
+        out = self.softmax(out,dim=1)
         # print(out.shape)
         # treat channel 0 as the predicted output
         return out
@@ -160,9 +165,11 @@ class VNet(nn.Module):
         self.down_tr32 = DownTransition(16, 1, elu)
         self.down_tr64 = DownTransition(32, 2, elu)
         self.down_tr128 = DownTransition(64, 3, elu, dropout=True)
-        # self.down_tr256 = DownTransition(128, 2, elu, dropout=True)
-        # self.up_tr256 = UpTransition(256, 256, 2, elu, dropout=True)
-        self.up_tr128 = UpTransition(128, 128, 2, elu, dropout=True)
+        self.down_tr256 = DownTransition(128, 2, elu, dropout=True)
+
+        self.up_tr256 = UpTransition(256, 256, 2, elu, dropout=True)
+
+        self.up_tr128 = UpTransition(256, 128, 2, elu, dropout=True)
         self.up_tr64 = UpTransition(128, 64, 1, elu)
         self.up_tr32 = UpTransition(64, 32, 1, elu)
         self.out_tr = OutputTransition(32, elu, nll)
@@ -184,13 +191,21 @@ class VNet(nn.Module):
     #     self.up_tr32 = UpTransition(32, 1)
     #     self.out_tr = OutputTransition(16)
     def forward(self, x):
+        # print(x.shape)
         out16 = self.in_tr(x)
-        out32 = self.down_tr32(out16)
+        # print(out16.shape)
+        out32 = self.down_tr32(out16)  # out 32 channel
+        # print(out32.shape)
         out64 = self.down_tr64(out32)
+        # print(out64.shape)
         out128 = self.down_tr128(out64)
-        # out256 = self.down_tr256(out128)
-        # out = self.up_tr256(out256, out128)
-        out = self.up_tr128(out128, out64)
+        # print(out128.shape)
+
+        out256 = self.down_tr256(out128)
+        # print(out256.shape)
+
+        out = self.up_tr256(out256, out128)
+        out = self.up_tr128(out, out64)
         out = self.up_tr64(out, out32)
         out = self.up_tr32(out, out16)
         out = self.out_tr(out)

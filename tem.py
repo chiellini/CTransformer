@@ -8,7 +8,6 @@ import torch
 # from skimage.transform import resize
 # from scipy.ndimage.morphology import distance_transform_edt
 
-
 import numpy as np
 from gtda.homology import CubicalPersistence
 from gtda.diagrams import PairwiseDistance

@@ -32,7 +32,7 @@ cudnn.benchmark = True  # let auto-tuner find the most efficient network (used i
 this_parameters = argparse.ArgumentParser()
 this_parameters.add_argument('-cfg', '--cfg', default='TRAIN', required=True, type=str,
                              help='Your detailed configuration of the network')
-this_parameters.add_argument('-gpu', '--gpu', default=['0'], type=str,
+this_parameters.add_argument('-gpu', '--gpu', default=[0], type=str,
                              help='support one GPU & multiple GPUs.')
 this_parameters.add_argument('-restore', '--restore', default='', type=str)
 this_parameters.add_argument('--show_image_freq', default=20, type=int, help="frequency of showing MembAndNuc")
@@ -72,7 +72,7 @@ def main():
     # =====================================================
     Network = getattr(networks, integrated_args.net)
     this_model = Network(**integrated_args.net_params)
-    if torch.cuda.device_count() > 1 and len(integrated_args.gpu) > 1:
+    if torch.cuda.device_count() > 1 and len(integrated_args.gpu)>1:
         print("Using", torch.cuda.device_count(), "GPUs!")
         # Set the device to the first GPU
         device = torch.device("cuda:0")
@@ -121,6 +121,7 @@ def main():
     train_set = dataset_class_name(root=integrated_args.train_data_dir,
                                           nuc_edt_threshold=integrated_args.get('nuc_edt_threshold',None),
                                           mem_edt_threshold=integrated_args.get('mem_edt_threshold',None),
+                                        is_input_nuc_channel=integrated_args.is_input_nuc_channel,
                                           is_labelled_nuc=integrated_args.is_labelled_nuc,
                                           # under training, membrane labelled is neccessary
                                           is_input_pixel_to_nuc_dis=integrated_args.is_input_pixel_to_nuc_dis,
@@ -166,24 +167,13 @@ def main():
         # assert integrated_args.is_mem
         raw_mem_nuc_transformed, labeled_mem_nuc_gt = data[:2]
         # labeled_mem_nuc_gt
-        print('input of network raw data shape: ',raw_mem_nuc_transformed.shape, '<-> labelled data shape: ', labeled_mem_nuc_gt.shape)
+        # print('input of network raw data shape: ',raw_mem_nuc_transformed.shape, '<-> labelled data shape: ', labeled_mem_nuc_gt.shape)
         # print('inpur distribution ', np.)
         # todo : different dimension output for different network
-        outputs=this_network(raw_mem_nuc_transformed)
-        # print(len(outputs))
-        if len(outputs)>1:
-            output_pred,output_topo = outputs
-        else:
-            output_pred=outputs
-            output_topo=outputs
-        if output_pred.shape[1]>1:
-            output_pred=output_pred[:,:1,:,:,:]
+        output_pred=this_network(raw_mem_nuc_transformed)
         # print(output_pred.shape)
-        # print('ouput of the network shape: ',output_pred.shape)
-        # print(torch.unique(labeled_mem_nuc_gt))
-        # print(output_pred)
-        # print('gt distribution ', torch.unique(labeled_mem_nuc_gt), 'output distribution ', torch.unique(output_pred[0,0]),np.unique(output_pred[0,1]))
-
+        if output_pred.shape[1]>1: # multiple channel output
+            output_pred=output_pred[:,:1,:,:,:]
 
         # todo : create your own lost func
         loss_topo=0
@@ -199,11 +189,11 @@ def main():
                 # print(np.unique(raw_mem_nuc_transformed[0,0,:,:,:].cpu().numpy()))
                 # print(np.unique(output_topo[0,0,:,:,:].cpu().detach().numpy()))
                 # print(len(torch.unique(output_pred)))
-                if len(torch.unique(output_pred))>2:
-                    output_pred=output_pred*256
+                # if len(torch.unique(output_pred))>2:
+                #     output_pred=output_pred*256
                 # elif output_pred.shape[1]>1:
 
-                loss_topo = 0.000001 * calTopoLoss(output_pred, labeled_mem_nuc_gt,dimension=3,is_cpu=True)
+                loss_topo = 0.000001 * calTopoLoss(output_pred, labeled_mem_nuc_gt,dimension=3)
                 # loss_x_xde = 0.000001*((output_topo[0,0,:,:,:]*256-raw_mem_nuc_transformed[0,0,:,:,:])**2).mean()
                 print(loss_topo,loss_mse)
                 loss=loss_mse+loss_topo
@@ -224,10 +214,10 @@ def main():
         #   Show mmiddle results
         if integrated_args.show_image_freq > 0 and (i % integrated_args.show_image_freq) == 0:
             slice_num=raw_mem_nuc_transformed.shape[-1]//2
-            image_dict = dict(Raw=raw_mem_nuc_transformed[0, 0, :, :, slice_num].float(),
+            image_dict = dict(Raw1=raw_mem_nuc_transformed[0, 0, :, :, slice_num].float(),
+                              Raw2=raw_mem_nuc_transformed[0, 1, :, :, slice_num].float(),
                               target_bin=labeled_mem_nuc_gt[0, 0, :, :, slice_num].float(),
-                              output_bin0=output_pred[0, 0, :, :, slice_num].float(),
-                                output_bin1 = output_topo[0, 0, :, :, slice_num].float())
+                              output_bin=output_pred[0, 0, :, :, slice_num].float())
 
             visualizer.show_current_images(image_dict)
 

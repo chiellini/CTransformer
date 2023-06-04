@@ -181,7 +181,6 @@ class MembPklValidateDataset(Dataset):
         self.mem_edt_threshold = mem_edt_threshold
         # self.is_labelled_memb = is_labelled_memb
         self.transforms = eval(transforms or "Identity()")  #
-        self.size = self.get_raw_size()
 
     def __getitem__(self, item):
         stack_name = self.file_names[item]
@@ -276,18 +275,9 @@ class MembPklValidateDataset(Dataset):
     def __str__(self):
         print(self.file_names)
         print('training embryo num: ', len(self.file_names))
-        print('labelled dataset shape: ', self.size)
         print('is load nuc: ', self.is_input_nuc_channel)
         return 'Validating data'
 
-    def get_raw_size(self):
-        if self.suffix == '*.pkl':
-            with open(self.paths[0], 'rb') as fp:
-                raw_memb = pickle.load(fp)["raw_memb"]
-            # raw_memb = pkload(self.paths[0])["raw_memb"]
-            return raw_memb.shape
-        elif self.suffix == '*.nii.gz':
-            return nib.load(self.paths[0]).get_fdata().shape
 
     def get_embryo_names(self):
         return self.file_names
@@ -321,8 +311,9 @@ class MembNiigzTrainDataset(Dataset):
         #     membrane_names = [name for name in os.listdir(root) if os.path.isdir(os.path.join(root, name))]
         # no seg nuc now
         self.data_root=root
-        self.paths = glob.glob(os.path.join(root, 'RawMemb',suffix))
-        self.embryos_name_tp = ['_'.join(os.path.basename(path).split(".")[0].split('_')[:2]) for path in self.paths]
+        self.paths_memb = glob.glob(os.path.join(root, 'RawMemb',suffix))
+        self.paths_nuc = glob.glob(os.path.join(root, 'RawNuc',suffix))
+        self.embryos_name_tp = ['_'.join(os.path.basename(path).split(".")[0].split('_')[:2]) for path in self.paths_memb]
         self.is_input_nuc_channel = is_input_nuc_channel
         self.is_input_pixel_to_nuc_dis = is_input_pixel_to_nuc_dis
         self.mem_edt_threshold = mem_edt_threshold
@@ -330,7 +321,6 @@ class MembNiigzTrainDataset(Dataset):
         self.transforms = eval(transforms or "Identity()")  #
         self.suffix = suffix
 
-        self.size = self.get_raw_size()
 
     def __getitem__(self, item):
         embryo_name_tp = self.embryos_name_tp[item]
@@ -338,14 +328,13 @@ class MembNiigzTrainDataset(Dataset):
         if self.suffix == '*.pkl':
             with open(self.paths[item], 'rb') as fp:
                 loaded_dict = pickle.load(fp)  # Choose whether to need nucleus stack
-        elif self.suffix =='*.nii.gz':
-            loaded_dict={}
-            loaded_dict['raw_memb']=nib.load(os.path.join(self.data_root,'RawMemb','{}_rawMemb.nii.gz'.format(embryo_name_tp))).get_fdata()
-            loaded_dict['seg_memb']=nib.load(os.path.join(self.data_root,'SegMemb','{}_segMemb.nii.gz'.format(embryo_name_tp))).get_fdata()
-            loaded_dict['seg_cell']=nib.load(os.path.join(self.data_root,'SegCell','{}_segCell.nii.gz'.format(embryo_name_tp))).get_fdata()
-
-            loaded_dict['raw_nuc']=nib.load(os.path.join(self.data_root,'RawNuc','{}_rawNuc.nii.gz'.format(embryo_name_tp))).get_fdata()
-            loaded_dict['seg_nuc']=nib.load(os.path.join(self.data_root,'SegNuc','{}_segNuc.nii.gz'.format(embryo_name_tp))).get_fdata()
+        # elif self.suffix =='*.nii.gz':
+        #     loaded_dict={}
+        #     loaded_dict['raw_memb']=nib.load(os.path.join(self.data_root,'RawMemb','{}_rawMemb.nii.gz'.format(embryo_name_tp))).get_fdata()
+        #     loaded_dict['raw_nuc']=nib.load(os.path.join(self.data_root,'RawMemb','{}_rawMemb.nii.gz'.format(embryo_name_tp))).get_fdata()
+        #     loaded_dict['seg_memb']=nib.load(os.path.join(self.data_root,'SegMemb','{}_segMemb.nii.gz'.format(embryo_name_tp))).get_fdata()
+        #     loaded_dict['seg_cell']=nib.load(os.path.join(self.data_root,'SegCell','{}_segCell.nii.gz'.format(embryo_name_tp))).get_fdata()
+        #     loaded_dict['seg_nuc']=nib.load(os.path.join(self.data_root,'SegNuc','{}_segNuc.nii.gz'.format(embryo_name_tp))).get_fdata()
         else:
             loaded_dict = {}
 
@@ -369,12 +358,19 @@ class MembNiigzTrainDataset(Dataset):
             seg_edt_memb_nuc = self.volume2tensor(seg_edt_memb, add_channel=True, dim_order=[2, 0, 1])
             return x_raw_image, seg_edt_memb_nuc
         elif self.is_input_nuc_channel:
+            # print('input nuc')
+            loaded_dict['raw_memb'] = nib.load(
+                os.path.join(self.data_root, 'RawMemb', '{}_rawMemb.nii.gz'.format(embryo_name_tp))).get_fdata()
+            loaded_dict['raw_nuc'] = nib.load(
+                os.path.join(self.data_root, 'RawNuc', '{}_rawNuc.nii.gz'.format(embryo_name_tp))).get_fdata()
+            loaded_dict['seg_memb'] = nib.load(
+                os.path.join(self.data_root, 'SegMemb', '{}_segMemb.nii.gz'.format(embryo_name_tp))).get_fdata()
             # todo: use different edt_threshold for raw mem, seg mem, and seg nuc?
             labelled_memb = contour_distance(loaded_dict["seg_memb"], d_threshold=self.mem_edt_threshold)
             raw_memb, raw_nuc, seg_edt_memb = self.transforms(
                 [loaded_dict["raw_memb"], loaded_dict["raw_nuc"], labelled_memb], embryo_name_tp)
             raw_image_2channel = np.stack([raw_memb, raw_nuc],
-                                          axis=0)  # [Channel, Height(x), Width(y),Depth(z)] : 2, 205, 285, 134
+                                          axis=0)  # [Channel, Height(x), Width(y),Depth(z)] : 2, width, height, depth
             x_raw_image = self.volume2tensor(raw_image_2channel, add_channel=False,
                                              dim_order=[0, 3, 1, 2])  # [Channel, Depth, Height, Width]
             seg_edt_memb_nuc = self.volume2tensor(seg_edt_memb, add_channel=True, dim_order=[2, 0, 1])
@@ -429,23 +425,12 @@ class MembNiigzTrainDataset(Dataset):
 
         return outputs if isinstance(volumes0, list) else outputs[0]
 
-    def get_raw_size(self):
-        if self.suffix == '*.pkl':
-            # print(self.paths[0])
-            with open(self.paths[0], 'rb') as fp:
-                raw_memb = pickle.load(fp)["raw_memb"]
-            # raw_memb = pkload(self.paths[0])["raw_memb"]
-            return raw_memb.shape
-        elif self.suffix == '*.nii.gz':
-            return nib.load(self.paths[0]).get_fdata().shape
-
     def __len__(self):
         return len(self.embryos_name_tp)
 
     def __str__(self):
         print(self.embryos_name_tp)
         print('training embryo num: ', len(self.embryos_name_tp))
-        print('labelled dataset shape: ', self.size)
         print('is load nuc: ', self.is_labelled_nuc)
         print('is return membrane target(labelled membrane): ', self.is_labelled_memb)
         return 'Training data'
