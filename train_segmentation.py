@@ -23,7 +23,7 @@ import networks
 from data_utils import datasets
 from data_utils.sampler import CycleSampler
 from data_utils.data_util_func import init_fn
-from train_utils.loss_func import calTopoLoss
+# from train_utils.loss_func import calTopoLoss
 from train_utils.criterions import mse_loss, generalized_dice_loss
 
 cudnn.benchmark = True  # let auto-tuner find the most efficient network (used in fixed network.)
@@ -71,6 +71,7 @@ def main():
     #  construct network
     # =====================================================
     Network = getattr(networks, integrated_args.net)
+
     this_model = Network(**integrated_args.net_params)
     if torch.cuda.device_count() > 1 and len(integrated_args.gpu)>1:
         print("Using", torch.cuda.device_count(), "GPUs!")

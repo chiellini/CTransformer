@@ -161,7 +161,7 @@ class CenterCrop(Base):
         return "CenterCrop({})".format(self.target_size)
 
 
-class RandCrop(CenterCrop):# todo, what have u crop?
+class RandCrop(CenterCrop):
     def sample(self, *shape):
         start = [random.randint(0, rs - ts) for rs, ts in zip(shape, self.target_size)]
         self.buffer = [slice(st, st + ts) for st, ts in zip(start, self.target_size)]

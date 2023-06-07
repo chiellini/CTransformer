@@ -100,9 +100,10 @@ def segment_membrane(para):
         # Check input is binary image
         labels = np.unique(image0)
         if len(labels) != 2:
-            print('Input of post-processing NNNNNNOTTTTTTTT binary, 0.8 threshold')
+            threhod_tmp = 256 *0.5
+
+            print('Input of post-processing NNNNNNOTTTTTTTT binary, ,',threhod_tmp, 'threshold')
             # threhod_tmp = 256 * (args.get('mem_edt_threshold', 15) - 2) / args.get('mem_edt_threshold', 15)
-            threhod_tmp = 256 *0.8
             image_tmp = np.zeros(image0.shape)
             image_tmp[image0 > threhod_tmp] = 1
         else:

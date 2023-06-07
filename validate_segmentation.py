@@ -28,7 +28,6 @@ parser.add_argument("--cfg", default="PREDICTION", type=str, help="Specify exper
 parser.add_argument("--mode", default=1, type=int, help="0 -- cross-validation on the training set;"
                                                         "1 -- validating on the validation set")
 parser.add_argument("--gpu", default="0", type=str, help="GPUs used for training")
-parser.add_argument("--ckpts", default="./ckpts", type=str, help="Training model directory")
 parser.add_argument("--suffix", default="*.nii.gz", type=str, help="Suffix used fo filter data")
 parser.add_argument("--save_format", default="nii.gz", type=str, help="Format of saved file")
 
@@ -63,16 +62,6 @@ def main():
     # start to predict the inconstant eggshell (prediction, binary segmentation)
     # =============================================================
     if integrated_args.get_memb_bin:
-        # # get membrane binary shell
-        # test_folder_attributes = dict(root=integrated_args.predict_data_path, is_nuc_labelled=integrated_args.is_nuc_labelled, is_mem_labelled=False)
-        # # nii.gz to pickle, make it easier to read in neural network
-        # data_pkl_loader(test_folder_attributes, embryo_names=integrated_args.predicting_embryos,
-        #                 max_times=integrated_args.max_times)
-        # =============================================================
-        #  construct network model
-        # CShaper: DMFNet?
-        # CMap: MDFNetBin?
-        # =============================================================
         Network = getattr(networks, integrated_args.net)  # select the network
         model = Network(**integrated_args.net_params)
         model = torch.nn.DataParallel(model).cuda()
@@ -92,13 +81,6 @@ def main():
         # =============================================================
         #    set data loader
         # =============================================================
-
-        # root_path = integrated_args.predict_data_path
-        # is_scoring = False
-
-        # if integrated_args.get_memb_bin or integrated_args.get_cell:
-        #     if integrated_args.test_embryos is None:
-        #         integrated_args.test_embryos = [name for name in os.listdir(root_path) if os.path.isdir(os.path.join(root_path, name))]
         Dataset = getattr(datasets, integrated_args.dataset_name)
         validation_dataset = Dataset(root=integrated_args.validate_data_path,
                            transforms=integrated_args.test_transforms,
@@ -133,6 +115,7 @@ def main():
                 # snapsot=visualizer,  # whether keep snap
                 output_size=validation_dataset.get_raw_size(),
             )
+
 
     if integrated_args.get_cell:
         # read the binary segmentation in segMemb folder and process them
