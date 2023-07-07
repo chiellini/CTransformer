@@ -15,8 +15,9 @@ from torch.utils.data import DataLoader
 import networks
 from data_utils import datasets
 import para_config.parser as parser_pack
-from segmentation_utils.prediction import validating_seg_memb
-from segmentation_utils.post_prediction import validate_membrane2cell
+from segmentation_utils.prediction import testing_multiple_tiler_seg_memb
+from segmentation_utils.instance_segmentation import test_membrane2cell
+
 
 # validate the model on validation dataset
 
@@ -28,8 +29,9 @@ parser.add_argument("--cfg", default="PREDICTION", type=str, help="Specify exper
 parser.add_argument("--mode", default=1, type=int, help="0 -- cross-validation on the training set;"
                                                         "1 -- validating on the validation set")
 parser.add_argument("--gpu", default="0", type=str, help="GPUs used for training")
+parser.add_argument("--ckpts", default="./ckpts", type=str, help="Training model directory")
 parser.add_argument("--suffix", default="*.nii.gz", type=str, help="Suffix used fo filter data")
-parser.add_argument("--save_format", default="nii.gz", type=str, help="Format of saved file")
+parser.add_argument("--save_format", default="nii", type=str, help="Format of saved file")
 
 ## parse arguments
 integrated_args = parser.parse_args()
@@ -47,11 +49,15 @@ integrated_args.gpu = str(integrated_args.gpu)
 # =========================================================
 def main():
     setproctitle.setproctitle(integrated_args.cfg)
-    os.environ["CUDA_VISIBLE_DEVICES"] = integrated_args.gpu
-    assert torch.cuda.is_available(), "CPU is needed for prediction"
+    # print(integrated_args.gpu)
+    # os.environ["CUDA_VISIBLE_DEVICES"] = integrated_args.gpu
+    # devices = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+    # print(devices)
+    assert torch.cuda.is_available(), "GPU is needed for prediction"
+
 
     # =============================================================
-    #  set seeds for randomization in TRAIN_TEST.yaml
+    #  set seeds for randomization in .yaml
     # =============================================================
     torch.manual_seed(integrated_args.seed)
     torch.cuda.manual_seed(integrated_args.seed)
@@ -62,6 +68,16 @@ def main():
     # start to predict the inconstant eggshell (prediction, binary segmentation)
     # =============================================================
     if integrated_args.get_memb_bin:
+        # # get membrane binary shell
+        # test_folder_attributes = dict(root=integrated_args.predict_data_path, is_nuc_labelled=integrated_args.is_nuc_labelled, is_mem_labelled=False)
+        # # nii.gz to pickle, make it easier to read in neural network
+        # data_pkl_loader(test_folder_attributes, embryo_names=integrated_args.predicting_embryos,
+        #                 max_times=integrated_args.max_times)
+        # =============================================================
+        #  construct network model
+        # CShaper: DMFNet?
+        # CMap: MDFNetBin?
+        # =============================================================
         Network = getattr(networks, integrated_args.net)  # select the network
         model = Network(**integrated_args.net_params)
         model = torch.nn.DataParallel(model).cuda()
@@ -81,19 +97,28 @@ def main():
         # =============================================================
         #    set data loader
         # =============================================================
+
+        # root_path = integrated_args.predict_data_path
+        # is_scoring = False
+
+        # if integrated_args.get_memb_bin or integrated_args.get_cell:
+        #     if integrated_args.test_embryos is None:
+        #         integrated_args.test_embryos = [name for name in os.listdir(root_path) if os.path.isdir(os.path.join(root_path, name))]
         Dataset = getattr(datasets, integrated_args.dataset_name)
-        validation_dataset = Dataset(root=integrated_args.validate_data_path,
-                           transforms=integrated_args.test_transforms,
-                           suffix=integrated_args.suffix)
-        validation_loader = DataLoader(
-            dataset=validation_dataset,
+        test_set = Dataset(root=integrated_args.predict_data_path,
+                           membrane_names=integrated_args.predicting_embryos,
+                           max_times=integrated_args.max_times,
+                           for_train=False,
+                           transforms=integrated_args.test_transforms)
+        test_loader = DataLoader(
+            dataset=test_set,
             batch_size=1,
-            shuffle=False,
+            # shuffle=True,
             # collate_fn=test_set.collate, # control how data is stacked
-            num_workers=1,
+            num_workers=10,
             pin_memory=True
         )
-        print('data validationing ', validation_dataset.get_embryo_names(),len(validation_dataset),'raw size', validation_dataset.get_raw_size())
+        print('data validationing ', test_set.get_embryo_names(),len(test_set),'raw size', test_set.get_raw_size())
 
         # =============================================================
         #  begin prediction
@@ -107,19 +132,20 @@ def main():
 
         # the file will save in the segMemb folder
         with torch.no_grad():
-            validating_seg_memb(
-                validation_dataloader=validation_loader,  # dataset loader
+            testing_multiple_tiler_seg_memb(
+                test_dataloader=test_loader,  # dataset loader
                 model=model,  # model
                 savepath=saving_prediction_path,  # output folder
-                embryo_names=validation_dataset.get_embryo_names(),
+                embryo_names=test_set.get_embryo_names(),  # stack name lists
                 # snapsot=visualizer,  # whether keep snap
-                output_size=validation_dataset.get_raw_size(),
+                tiler_shape=integrated_args.get('tiler_shape',None),
+                tiler_overlap=integrated_args.get('tiler_overlap',None),
+                output_size=integrated_args.get('output_size',test_set.get_raw_size())
             )
-
 
     if integrated_args.get_cell:
         # read the binary segmentation in segMemb folder and process them
-        validate_membrane2cell(integrated_args)
+        test_membrane2cell(integrated_args)
 
 
 if __name__ == "__main__":

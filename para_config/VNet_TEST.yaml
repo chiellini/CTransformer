@@ -1,32 +1,30 @@
 # =================================
 # Parameters for prediction (Paras for training will be preserved)
 # =================================
-net: SwinUNETR #  Network used for prediction
+net: VNet #  Network used for prediction
 net_params:
-  img_size: (128,128,128)
-  in_channels: 1 # MRI have 4, now we are using raw_memb, raw_nuc, waiting pixel_to_nuc_dis
-  feature_size: 48
-  out_channels: 1
-dataset_name: MembPklValidateDataset
-trained_model: /home/jeff/ProjectCode/CellAtlas/ckpts/SwinUNETR/model_last.pth
+  in_channels: 2
+dataset_name: NiigzTestDataset
+trained_model: ./ckpts/VNet/model_epoch_3398_best.pth
 seed: 1024
-is_validation: True
 
-get_memb_bin: False
-get_cell: True
-show_snap: False
+
+
+get_memb_bin: True
+get_cell: False
 
 # Data parameters
-validate_data_path: /home/jeff/ProjectCode/CellAtlas/DataSource/TrainingandEvaluation/evaluation/RawMemb
+test_data_path: ./DataSource/TrainingandEvaluation
 prediction_save_path: ./OutputData/
 #predicting_embryos: [221017plc1p2]
 #raw_size: [94, 712, 512]
 ## [205, 205, 255, 195, 195, 185, 220, 195, 195, 195, 140, 155]
 #max_times: [240]
+is_input_nuc_channel: True
 
 test_transforms: # for testing
   Compose([
-    Resize((128, 192, 128)),
+    Resize((256, 352, 224)),
     NumpyType((np.float32, np.float32)),
     ])
 
@@ -35,4 +33,3 @@ test_transforms: # for testing
 # =================================
 z_resolutions: [0.18] #  0.09 * int(94*0.43/0.09) / 224 = 0.18040178571
 gui_folder: ./gui
-is_nuc_labelled: False

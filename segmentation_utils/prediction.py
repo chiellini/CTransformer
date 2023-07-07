@@ -7,14 +7,19 @@ from tqdm import tqdm
 from skimage.transform import resize
 from tiler import Tiler, Merger
 from torch import tensor
+import torch.nn
+
+# from torchmetrics import MeanSquaredLogError
+from torchmetrics.functional import dice,cosine_similarity,mean_squared_log_error
 
 #  import user defined library
 from .ProcessLib import delete_isolate_labels
 from utils.data_io import nib_save
+from train_utils.criterions import vnet_softmax_dice_score
 
 
-def test_generating_seg_memb(test_dataloader, model, output_size, savepath, embryo_names, tiler_shape, tiler_overlap):
-    model.eval()  # grantee the model is not training
+def testing_multiple_tiler_seg_memb(test_dataloader, model, output_size, savepath, embryo_names, tiler_shape, tiler_overlap):
+    model.eval()  # make sure the model is not training
     runtimes = []
     for valida_data_idx, data in enumerate(tqdm(test_dataloader, desc="Generating binary or distance membrane:")):
         # if valida_data_idx == 0:
@@ -104,7 +109,7 @@ def test_generating_seg_memb(test_dataloader, model, output_size, savepath, embr
             # prob_threshold = 0.9
             # pred_bin[pred_bin > prob_threshold] = 1
             # pred_bin[pred_bin < prob_threshold] = 0
-            # ========================================================================================
+            # ==========================================================vnet_softmax_dice_score==============================
         save_path = os.path.join(savepath, embryo_names[valida_data_idx].split("_")[0], 'SegMemb',
                                  embryo_names[valida_data_idx].split("_")[0] + '_' +
                                  embryo_names[valida_data_idx].split("_")[
@@ -112,18 +117,21 @@ def test_generating_seg_memb(test_dataloader, model, output_size, savepath, embr
         print(save_path)
         nib_save(pred_bin_save, save_path)
 
-
-def validating_seg_memb(validation_dataloader, model, savepath, embryo_names,postprocess=False, output_size=None):
+def testing_seg_memb(validation_dataloader, model,gpu_device,savepath, embryo_names):
     model.eval()
     runtimes = []
-    for i, data in enumerate(tqdm(validation_dataloader, desc="Getting binary membrane:")):
-        print(data[0].shape)
-        x = data[0]  #
+
+    for i, data in enumerate(tqdm(validation_dataloader, desc="Getting cell membrane prediction:")):
+        # print('validating dataloader transformed data shape',data[0].shape)
+        # x_raw_image, seg_edt_memb,raw_shape
+        raw_memb = data[0]
+        raw_image_shape=data[1]
+        middle_path_name=data[2]
         #  go through the network
         start_time = time.time()
-        pred_bins=model(x)
-        print(len(pred_bins))
-        pred_bin = pred_bins[0] if len(pred_bins)>1 else pred_bins
+        pred_bins=model(raw_memb.to(gpu_device))
+        # print(pred_bins)
+        pred_memb = pred_bins[0] if len(pred_bins)>1 else pred_bins
         elapsed_time = time.time() - start_time
         runtimes.append(elapsed_time)
         #  Regression only has one channel
@@ -132,9 +140,9 @@ def validating_seg_memb(validation_dataloader, model, savepath, embryo_names,pos
         #     pred_bin = pred_bin.argmax(1)  # [channel, height, width, depth]
 
         #  binary prediction
-        pred_bin = pred_bin.cpu().numpy()
-        pred_bin = pred_bin.squeeze().transpose([1, 2, 0])
-        pred_bin = resize(pred_bin.astype(float), output_size, mode='constant', cval=0, order=0, anti_aliasing=False)
+        pred_memb = pred_memb[0, 0, :, :, :]
+        pred_memb_resized = pred_memb.cpu().numpy().transpose([1, 2, 0])
+        pred_memb_resized = resize(pred_memb_resized.astype(float), raw_image_shape, mode='constant', cval=0, order=0, anti_aliasing=False)
 
         #  binary prediction
         # =============for regression to save as binary segmentation only======================
@@ -145,13 +153,85 @@ def validating_seg_memb(validation_dataloader, model, savepath, embryo_names,pos
         # save_path = os.path.join(savepath, embryo_name + '_' + tp + "_segMemb.nii.gz")
         # nib_save(pred_bin.astype(np.uint8), save_path)
         # ========================================================================================
-        #  post process
-        if postprocess == True:
-            pass  # do more image processing on binary or distance map
+
+        # distance map prediction
+        # ==========================================================================
+        embryo_name,tp=embryo_names[i].split('_')[:2]
+        save_path = os.path.join(savepath, middle_path_name[0], embryo_name+'_'+tp+ "_segMemb.nii.gz")
+        print('saving ',save_path)
+
+        nib_save((pred_memb_resized * 256).astype(np.uint8), save_path)
+        # ===================================================================
+
+
+def validating_seg_memb(validation_dataloader, model,gpu_device,savepath, embryo_names):
+    model.eval()
+    runtimes = []
+    mean_square_error_list=[]
+    cosine_similarity_list=[]
+    vnet_dice_score_list=[]
+    for i, data in enumerate(tqdm(validation_dataloader, desc="Getting cell membrane prediction:")):
+        # print('validating dataloader transformed data shape',data[0].shape)
+        # x_raw_image, seg_edt_memb,raw_shape
+        # print(data)
+        raw_memb = data[0]
+        gt_memb=data[1].to(gpu_device)
+        raw_image_shape=data[2]
+        #  go through the network
+        start_time = time.time()
+        pred_bins=model(raw_memb.to(gpu_device))
+        # print(pred_bins)
+        pred_memb = pred_bins[0] if len(pred_bins)>1 else pred_bins
+        elapsed_time = time.time() - start_time
+        runtimes.append(elapsed_time)
+        #  Regression only has one channel
+        # if pred_bin.shape[1] > 1:
+        #     pred_bin = delete_isolate_labels(pred_bin)
+        #     pred_bin = pred_bin.argmax(1)  # [channel, height, width, depth]
+
+        #  binary prediction
+        pred_memb = pred_memb[0, 0, :, :, :]
+        pred_memb_resized = pred_memb.cpu().numpy().transpose([1, 2, 0])
+        pred_memb_resized = resize(pred_memb_resized.astype(float), raw_image_shape, mode='constant', cval=0, order=0, anti_aliasing=False)
+
+        #  binary prediction
+        # =============for regression to save as binary segmentation only======================
+        # prob_threshold = 0.8
+        # pred_bin[pred_bin > prob_threshold] = 1
+        # pred_bin[pred_bin < prob_threshold] = 0
+        # embryo_name, tp = embryo_names[i].split('_')[:2]
+        # save_path = os.path.join(savepath, embryo_name + '_' + tp + "_segMemb.nii.gz")
+        # nib_save(pred_bin.astype(np.uint8), save_path)
+        # ========================================================================================
 
         # distance map prediction
         # ==========================================================================
         embryo_name,tp=embryo_names[i].split('_')[:2]
         save_path = os.path.join(savepath,  embryo_name+'_'+tp+ "_segMemb.nii.gz")
-        nib_save((pred_bin * 256).astype(np.uint8), save_path)
+        nib_save((pred_memb_resized * 256).astype(np.uint8), save_path)
         # ====================================================================
+        # todo : calculate the error between prediction and grountruth
+        gt_memb=gt_memb[0,0,:,:,:]
+        # print(pred_memb.shape,gt_memb.shape,torch.unique(pred_memb),torch.unique(gt_memb))
+
+        mean_square_error_loss = mean_squared_log_error(pred_memb, gt_memb)
+        mean_square_error_list.append(mean_square_error_loss*int(tp))
+
+        cosine_similarity_ = cosine_similarity(pred_memb, gt_memb)
+        cosine_similarity_list.append(cosine_similarity_*int(tp)) # bigger is better
+
+        vnet_softmax_dice_score_loss = vnet_softmax_dice_score(pred_memb, gt_memb)
+        vnet_dice_score_list.append(vnet_softmax_dice_score_loss*int(tp)) # less is better
+
+    mean_square_error_valid=sum(mean_square_error_list)/len(mean_square_error_list)
+    cosine_similarity_valid=sum(cosine_similarity_list)/len(cosine_similarity_list)
+    vnet_dice_score_valid=sum(vnet_dice_score_list)/len(vnet_dice_score_list)
+
+    model.train()
+
+    return mean_square_error_valid,cosine_similarity_valid,vnet_dice_score_valid
+
+
+    # validation_seg_memb_file_paths=glob.glob(os.path.join(saving_prediction_path,'*segMemb.nii.gz'))
+    # todo : calculate the tological loss
+

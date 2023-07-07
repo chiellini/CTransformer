@@ -135,7 +135,7 @@ class OutputTransition(nn.Module):
         if nll:
             self.softmax = F.log_softmax
         else:
-            self.softmax = F.softmax
+            self.softmax = F.softmax # default that is false
 
     def forward(self, x):
         # convolve 32 down to 2 channels

@@ -30,15 +30,15 @@ def segment_membrane(para):
     egg_shell = para[2]
     args = para[3]
     # print(para)
-    name_embryo_T = "_".join(os.path.basename(file_path).split("_")[0:2])
+    embryo_name_tp = "_".join(os.path.basename(file_path).split("_")[0:2])
 
     if args.get('is_nuc_labelled', False) and args.get('mem_edt_threshold', None) is not None:
         print('binary membrane ->> instance segmentation is_nuc_labelled True and mem_edt_treshold is not None')
         # print('nucleus position watershed and memebrane edt threshold')
 
         # the segNuc file have only one pixel for each nuc, Dr. Cao will dialation to bigger (radius 8)
-        segNuc_file = os.path.join(args.predict_data_path, embryo_name, "SegNuc", name_embryo_T + "_segNuc.nii.gz")
-        print('binary membrane ->> instance segmentation is_nuc_labelled TTTTRUE and mem_edt is not none')
+        segNuc_file = os.path.join(args.valid_data_dir, "SegNuc", embryo_name_tp + "_segNuc.nii.gz")
+        print('binary membrane ->> instance segmentation is_nuc_labelled TRUE and mem_edt is not none')
 
         print('reading seg membrane ', file_path, 'seg nucleus file', segNuc_file)
 
@@ -84,10 +84,10 @@ def segment_membrane(para):
         #         watershed_seg[watershed_seg == i] = 0
 
         # save result
-        if args.is_validation:
-            save_name = os.path.join('./OutputData', args.net + '_testing', name_embryo_T+"_segCell.nii.gz")
+        if args.is_validation or args.get('valid_transforms',None) is not None:
+            save_name = os.path.join('./OutputData', args.net + '_validating', 'SegCell',embryo_name_tp+"_segCell.nii.gz")
         else:
-            save_name = os.path.join('./OutputData', args.net + '_testing', embryo_name, "SegCell", name_embryo_T+"_segCell.nii.gz")
+            save_name = os.path.join('./OutputData', args.net + '_testing', embryo_name, "SegCell", embryo_name_tp+"_segCell.nii.gz")
         nib_save(watershed_seg.astype(np.uint16), save_name)
 
     elif args.get('is_nuc_labelled', False) and args.get('mem_edt_threshold', None) is not None:
@@ -116,13 +116,13 @@ def segment_membrane(para):
         # ===========================================================
         #               Construct weighted graphload ?
         # ===========================================================
-        print('constructing weighted graph load for ',name_embryo_T)
+        print('constructing weighted graph load for ',embryo_name_tp)
         point_list, edge_list, edge_weight_list = construct_weighted_graph(cell_bin_image, local_max_h=1)
         # ===========================================================
-        #               CLuster points based on their connections
+        #        CLuster points based on their connections
         # ===========================================================
         # delete all edges that come cross the membrane
-        print('clustering all edges and delete crossed memebran edges ', name_embryo_T)
+        print('clustering all edges and delete crossed memebran edges ', embryo_name_tp)
         valid_edge_list = [edge_list[i] for i in range(len(edge_weight_list)) if edge_weight_list[i] < 10]
         point_tomerge_list0 = []
         for one_edge in valid_edge_list:
@@ -156,7 +156,7 @@ def segment_membrane(para):
         # ===========================================================
         #               Seeded watershed segmentation
         # ===========================================================
-        print('doing watershed segmentation ', name_embryo_T)
+        print('doing watershed segmentation ', embryo_name_tp)
         marker_volume0 = np.zeros_like(cell_bin_image, dtype=np.uint8)
         tem_point_list = np.transpose(np.array(point_list), [1, 0]).tolist()
         marker_volume0[tem_point_list[0], tem_point_list[1], tem_point_list[2]] = 1
@@ -171,7 +171,7 @@ def segment_membrane(para):
         # ===========================================================
         #  Deal with over segmentation based on clutered local maximum
         # ===========================================================
-        print('deleting the over segmentation based on clustered local maximum ',name_embryo_T)
+        print('deleting the over segmentation based on clustered local maximum ',embryo_name_tp)
         merged_seg = watershed_seg.copy()
         for one_merged_points in point_tomerge_list:
             first_point = point_list[one_merged_points[0]]
@@ -196,11 +196,11 @@ def segment_membrane(para):
         #  Save final result
         # ===========================================================
         if args.is_validation:
-            save_name = os.path.join('./OutputData', args.net + '_testing', name_embryo_T+"_segCell.nii.gz")
+            save_name = os.path.join('./OutputData', args.net + '_testing', embryo_name_tp+"_segCell.nii.gz")
         else:
-            save_name = os.path.join('./OutputData', args.net + '_testing', embryo_name, "SegCell", name_embryo_T+"_segCell.nii.gz")
+            save_name = os.path.join('./OutputData', args.net + '_testing', embryo_name, "SegCell", embryo_name_tp+"_segCell.nii.gz")
         nib_save(merged_seg.transpose([2,1,0]),save_name)
-        print('Finished: ', name_embryo_T, 'segMemb ---> segCell !')
+        print('Finished: ', embryo_name_tp, 'segMemb ---> segCell !')
 
 
 # ================================================================================

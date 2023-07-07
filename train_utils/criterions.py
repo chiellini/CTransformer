@@ -3,12 +3,18 @@ import numpy as np
 import torch.nn as nn
 import torch.nn.functional as F
 
+from torchmetrics.functional import dice,cosine_similarity,mean_squared_log_error
 
 
 # start working on dev and delete useless code
 #==================================================
 #   different loss functions
 #==================================================
+
+# LMSE log mse based on torchmetrics
+def torch_mse_log_loss(pred,gt):
+    return mean_squared_log_error(pred,gt)
+
 
 #  MSE loss
 def mse_loss(output, target, weight_type):
@@ -60,13 +66,6 @@ def focal_loss(output, target, alpha=0.25, gamma=2.0):
     pt = torch.exp(logpt)
     loss = -((1 - pt) ** gamma) * logpt
     return loss.mean()
-
-#  dice loss
-def dice(output, target, eps=1e-5):
-    target = target.float()
-    num = 2 * (output * target).sum()
-    den = output.sum() + target.sum() + eps
-    return 1.0 - num/den
 
 #  generalized dice
 def generalized_dice_loss(output, target, eps=1e-5, weight_type="square"):
@@ -150,6 +149,7 @@ def softmax_dice_score(predict, target, eps=1e-8):
 
 #
 def vnet_softmax_dice_score(predict, target, eps=1e-8):
+    # todo: something strange
     num = 2 * (predict * target).sum() + eps
     den = torch.pow(predict,2).sum() + torch.pow(target,2).sum() + eps
     # maximaze num / den

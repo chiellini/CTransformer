@@ -8,22 +8,34 @@ net: VNet #  Network used for training.
 net_params: # network parameters - import
   in_channels: 2 # MRI have 4, now we are using raw_memb, raw_nuc, waiting pixel_to_nuc_dis
 
-criterion: vnet_softmax_dice_score
+criterion: torch_mse_log_loss
+# membrane_weighted_mse_loss, vnet_softmax_dice_score
 #criterion_kwargs:
 #  weight_type: square
-dataset_name: MembNiigzTrainDataset
-is_loss_use_topo: False
-
+dataset_name: NiigzTrainDataset
 seed: 1024
 batch_size: 8
 
-restore: ./ckpts/VNet/model_epoch_999.pth
-num_epochs: 10
+restore: /home/cimda/zelinli/CellAtlas/ckpts/VNet/model_epoch_1998.pth
+num_epochs: 5000
 
 show_image_freq: 10
 show_loss_freq: 10
-save_freq: 100     # save every 10 epochs , One Epoch is when an ENTIRE dataset is passed forward and backward through the neural network only ONCE.
-valid_freq: 10   # validate every 10 epochs
+
+# ====================validation during training=======================
+valid_data_dir: ./DataSource/TrainingandEvaluation/evaluation
+valid_save_freq: 100     # validation and save tmp model should be the same
+valid_dataset_name: NiigzValidateDataset
+valid_transforms: # for validation
+  Compose([
+    Resize((256, 352, 224)),
+    NumpyType((np.float32, np.float32, np.float32, np.float32))
+    ])
+is_nuc_labelled: False
+is_use_topo_constraint: False
+
+# ====================================================================
+
 start_iter: 0
 opt: Adam # how to fit? Adam or SGD?
 opt_params:
@@ -31,9 +43,9 @@ opt_params:
   weight_decay: 1e-5
   amsgrad: true
 workers: 8 # process to load training data
-is_using_labelled_nuc_edt: False #----biological constrainst---
+#is_using_labelled_nuc_edt: False #----biological constrainst---
 is_input_nuc_channel: True
-is_input_pixel_to_nuc_dis: False
+#is_input_pixel_to_nuc_dis: False
 # beside cshaper, cmap, cellatlas, no edt in other method,
 # if edt args is None, there is no edt (binary segmentaiton)
 #nuc_edt_threshold: 9

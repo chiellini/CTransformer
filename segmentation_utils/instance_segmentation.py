@@ -15,7 +15,13 @@ def validate_membrane2cell(args):
     :return:
     '''
     # for embryo_name in args
-    file_names = glob.glob(os.path.join('./OutputData', args.net + '_testing', '*segMemb.nii.gz'))
+    if args.get('train_transforms',None) is not None:
+        # for validation during training
+        file_names = glob.glob(os.path.join('./OutputData', args.net + '_validating', 'SegMemb','*segMemb.nii.gz'))
+        print(file_names)
+    else:
+        pass
+        # todo: for automatically segmentation
     # embryo_average_mask = get_eggshell(raw_image_dir=args.validate_data_path,wide_type_embryo_names=embryo_names)
     embryo_average_mask = None
     parameters = []
