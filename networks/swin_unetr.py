@@ -246,7 +246,9 @@ class SwinUNETR(nn.Module):
             res_block=True,
         )
 
-        self.out = UnetOutBlock(spatial_dims=spatial_dims, in_channels=feature_size, out_channels=out_channels)
+        self.out = UnetOutBlock(spatial_dims=spatial_dims, in_channels=feature_size, out_channels=out_channels*2)
+
+        self.out_edt = nn.Sigmoid()
 
     def load_from(self, weights):
         with torch.no_grad():
@@ -310,7 +312,9 @@ class SwinUNETR(nn.Module):
         dec0 = self.decoder2(dec1, enc1)
         out = self.decoder1(dec0, enc0)
         logits = self.out(out)
-        return logits
+        # map the infinite number to 0-1
+        real_out=self.out_edt(logits)
+        return real_out
 
 
 def window_partition(x, window_size):

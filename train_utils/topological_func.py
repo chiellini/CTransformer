@@ -20,7 +20,7 @@ def calculate_wasserstein_distance(prediction_volume, gt_persitent_diagram, is_t
     # can only deal with h0 and h1
     if is_tensor:
         prediction_volume = prediction_volume.cpu().detach().numpy().astype(np.float64)
-        # gt_persitent_diagram = gt_persitent_diagram.cpu().detach().numpy().astype(np.float64)
+        gt_persitent_diagram = gt_persitent_diagram.cpu().detach().numpy().astype(np.float64)
     # array2=array2-0.02+np.random.uniform(low=-0.01, high=0.01, size=array2.shape)
     cp1 = CubicalPersistence()
     # Compute the persistence diagrams for the input tensors

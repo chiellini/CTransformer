@@ -33,7 +33,7 @@ workers: 8 # process to load training data
 
 train_transforms: # for training
   Compose([
-    Resize((256, 352, 224)),
+    Resize((192, 288, 160)),
     RandomIntensityChange([0.1, 0.1]),
     RandomFlip(0),
     NumpyType((np.float32, np.float32, np.float32, np.float32))

@@ -35,7 +35,7 @@ cudnn.benchmark = True  # let auto-tuner find the most efficient network (used i
 this_parameters = argparse.ArgumentParser()
 this_parameters.add_argument('-cfg', '--cfg', default='TRAIN', required=True, type=str,
                              help='Your detailed configuration of the network')
-this_parameters.add_argument('-gpu', '--gpu', default=[1], type=str,
+this_parameters.add_argument('-gpu', '--gpu', default=[0,1], type=str,
                              help='support one GPU & multiple GPUs.')
 # this_parameters.add_argument('-restore', '--restore', default='', type=str)
 this_parameters.add_argument('--show_image_freq', default=20, type=int, help="frequency of showing MembAndNuc")
@@ -177,7 +177,7 @@ def main():
         output_pred = this_network(raw_mem_nuc_transformed.to(device))
 
         # todo: rewrite the criterion method so that the loss function can be applied on multiple channel and batch
-        # print(output_pred.shape)
+        print(output_pred.shape)
         if output_pred.shape[1] > 1:  # multiple channel output
             output_pred = output_pred[:, :1, :, :, :]
 
@@ -186,9 +186,11 @@ def main():
             # todo: it looks like the criterion use here is not that reasonable and strange, why not use torchmetrics to rewrite them
             # todo: another problem, is it eclidean distance really useful? why regression if we just want to sematically segment the membrane as binary segmentation task?
 
+
+            # print(torch.unique(output_pred,return_counts=True))
             loss = this_criterion(output_pred, labeled_mem_nuc_gt, **integrated_args.criterion_kwargs)
             weight_for_loss=(labeled_mem_nuc_gt!=0).sum()/(labeled_mem_nuc_gt==0).sum()
-            # print(loss,weight_for_loss)
+            print(loss,weight_for_loss)
             loss=loss*weight_for_loss
         else:
             raise Exception("Sorry, criterion must be specified in the yaml file")
@@ -230,8 +232,8 @@ def main():
             # todo : calculate the iou for binary segmentation and dice score for cell instance segmentation
             memb_mse, memb_nll, memb_ce = validation_in_training(this_network, device, integrated_args)
             if best_saved_model is None:
-                print('best saved model changed from', best_saved_model, ' to ', file_name)
-                print('this loss: ', memb_mse, memb_nll, memb_ce)
+                logging.info('best saved model changed from', best_saved_model, ' to ', file_name)
+                logging.info('this loss: ', memb_mse, memb_nll, memb_ce)
                 best_saved_model = file_name
                 best_memb_mse = memb_mse
                 best_memb_nll = memb_nll

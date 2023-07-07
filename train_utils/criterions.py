@@ -3,7 +3,7 @@ import numpy as np
 import torch.nn as nn
 import torch.nn.functional as F
 
-from torchmetrics.functional import dice,cosine_similarity,mean_squared_log_error
+from torchmetrics.functional import dice,cosine_similarity,mean_squared_log_error,mean_squared_error
 
 
 # start working on dev and delete useless code
@@ -15,6 +15,8 @@ from torchmetrics.functional import dice,cosine_similarity,mean_squared_log_erro
 def torch_mse_log_loss(pred,gt):
     return mean_squared_log_error(pred,gt)
 
+def torch_mse_loss(pred,gt):
+    return mean_squared_error(pred,gt)
 
 #  MSE loss
 def mse_loss(output, target, weight_type):
