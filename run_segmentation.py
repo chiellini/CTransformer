@@ -75,9 +75,9 @@ def main():
         #                 max_times=integrated_args.max_times)
         # =============================================================
         #  construct network model
-        # CShaper: DMFNet?
-        # CMap: MDFNetBin?
-        # =============================================================
+
+
+        # ================load a trained network================================
         Network = getattr(networks, integrated_args.net)  # select the network
         model = Network(**integrated_args.net_params)
         model = torch.nn.DataParallel(model).cuda()

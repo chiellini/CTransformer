@@ -25,7 +25,7 @@ path = os.path.dirname(__file__)
 
 
 this_parameters = argparse.ArgumentParser()
-this_parameters.add_argument('-cfg', '--cfg', default='VALIDATE', required=True, type=str,
+this_parameters.add_argument('-cfg', '--cfg', default='PREDICTION', required=True, type=str,
                              help='Your detailed configuration of the network')
 this_parameters.add_argument('-gpu', '--gpu', default=[1], type=str,
                              help='support one GPU & multiple GPUs.')

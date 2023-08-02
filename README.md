@@ -1,29 +1,47 @@
 # CellAtlas
-Use spatial and temporal information of 2D C. elegans images stacks to push the more accurate cell segmentation and track to 550-cell stage.
-# TODO list
+Use spatial and temporal information of 2D C. elegans images stacks to push the more accurate cell segmentation and track to 550-cell stage (even 650 cell).
 
-## New Segmentation Algorithm
-* [ ] Topology Loss Function
+## **CMap**: Old Confocal Images Segmentation and Morphological Analysis 
+(CMap - 12 embryos to 550-cell stage, CShaper - compressed embryos to 350-cell stage)
+* [X] re-generate volume, surface area, contact surface area with the Alpha shape model (20221215)
+* [X] generate volume, surface, and contact statistical csv file (20221222)
+* [X] generate nucLoc.csv, lifespan*cells.txt and GUI data (20221222)
+* [X] do validation.
+  * [X] watershed segmentation part for the VNet, Cellpose, 3D-UNet, StarDist (20230112)
+  * [X] dice score, F1 score 
+* [X] segmentation part figures.
+  * [X] process figure (beautiful flowchart)
+  * [X] network struture figure
+* [X] comparison figure
+  * [X] compared with Cellpose3D-2022, Omnipose-2022(working), StarDist3D-2020, 3DCellSeg-2022(working),CShaper(2020),VNet-CShaper(2022)
+* [ ] writing
+  * [X] mannual annotation and data augmentation 
+  * [X] segmentation method
+  * [ ] deviated cell detection
+  * [ ] statistical analysis
+  * [X] segmentation methods comparison
+  
+## Proposing Novel Segmentation Algorithm + Brief Biological Analysis: to a More Accurate Cell Shape Recognition and Better Understanding
+* [X] Topology Loss Function
 * [ ] Deconvolution with Topology and Nucleus Number
-* [ ] Multiple Channel
-
-## New Confocal Images Segmentation
-* [ ] Training Data
-  * [X] pre segment a training (labelled) dataset (20221222)
-  * [ ] label the membrances- guoye is contacting
+ [X] Training Data
+  * [X] pre segment a training (labelled) dataset (20221222) - (71 training, 16 validating)
 * [ ] Different Network Structure
   * [X] DMFNet - 1.9 million parameters (20221215)
   * [X] V-net - 66 million parameters (20230212)
-  * [X] 3DUnet - 700 million parameters (20230123)
-  * [X] StarDist - waiting to study (20230123)
+  * [ ] 3DUnet - 7 million parameters (20230123)
+  * [X] StarDist - using new image features (20230123)
+  * [ ] ViT - 
+  * [ ] Unetr - 
+  * [ ] SwinUnetr -
   * [ ] automatically selecting network model
 * [ ] Add Input Channel
   * [X] raw nuc (green) channel (20221215)
-  * [X] average distance from each pixel to its nearest 3 nuclei (20221215)
+  * [X] average distance from each pixel to its nearest 3 nuclei (20221215) why not use, it is physical constrain
   * [ ] other potential biological or physical constrainst
-* [ ] Validation
+* [X] Validation
   * [X] get later cell-stage embryo as validation (old confocal images to 400-cell stage) (20221222)
-  * [ ] validate on existing latest embryo (after 150 cell stage .nii.gz)
+  * [X] validate on existing latest embryo (after 150 cell stage .nii.gz)
 * [ ] Criterion (General Loss Function, Dice Score, Hausdorff Distance )
   * [X] only membrane edt regression (20221215)
   * [ ] only membrane multiple class classification
@@ -31,7 +49,13 @@ Use spatial and temporal information of 2D C. elegans images stacks to push the 
   * [ ] both membrane and nuclei edt multiple class classification
   * [ ] 3 loss part: membrane, nuclei edt, avearage distance from pixel to nearest 3 nuclei
     
-## Super-resolution Images Generation (Label-free Prediction)
+
+## New Confocal Images Segmentation
+
+* [X] Training Data
+  * [X] label the membrances- guoye is contacting (6 volume by new confocal images)
+
+## (Deprecated) Super-resolution Images Generation (Label-free Prediction)
 * [ ] denoising part
   * [ ] MEM
 * [X] petral: OT-CycleGAN
@@ -45,26 +69,7 @@ Use spatial and temporal information of 2D C. elegans images stacks to push the 
 * [ ] post process:
   * [ ] histogram equalization
 
-## Old Confocal Images Segmentation and Morphological Analysis (CMap Paper)
-(CMap - 12 embryos to 550-cell stage, CShaper - compressed embryos to 350-cell stage)
-* [X] re-generate volume, surface area, contact surface area with the Alpha shape model (20221215)
-* [X] generate volume, surface, and contact statistical csv file (20221222)
-* [X] generate nucLoc.csv, lifespan*cells.txt and GUI data (20221222)
-* [X] do validation.
-  * [X] watershed segmentation part for the VNet, Cellpose, 3D-UNet, StarDist (20230112)
-  * [X] dice score, F1 score 
-* [ ] segmentation part figures.
-  * [ ] process figure (beautiful flowchart)
-  * [ ] network struture figure
-* [ ] comparison figure
-  * [ ] compared with Cellpose3D-2022, Omnipose-2022(working), StarDist3D-2020, 3DCellSeg-2022(working),CShaper(2020),VNet-CShaper(2022)
-* [ ] writing
-  * [ ] mannual annotation and data augmentation 
-  * [X] segmentation method
-  * [ ] deviated cell detection
-  * [ ] statistical analysis
-  * [ ] segmentation methods comparison
-  
+
   
 
 # SOME USELESS

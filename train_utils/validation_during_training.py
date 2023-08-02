@@ -10,7 +10,7 @@ from segmentation_utils.instance_segmentation import validate_membrane2cell
 import networks
 
 
-def validation_in_training(this_model,gpu_device,integrated_args):
+def validation_in_training(this_model,gpu_device,integrated_args,best_memb_mse):
     # =============================================================
     #  generating seg memb niigz files
     # =============================================================
@@ -40,6 +40,7 @@ def validation_in_training(this_model,gpu_device,integrated_args):
             gpu_device=gpu_device,
             savepath=saving_prediction_path,  # output folder
             embryo_names=validation_dataset.get_embryo_names(),
+            current_best_memb_mse=best_memb_mse
             # snapsot=visualizer,  # whether keep snap
         )
     # =====================================================================================================

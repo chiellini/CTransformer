@@ -20,7 +20,8 @@ def calculate_wasserstein_distance(prediction_volume, gt_persitent_diagram, is_t
     # can only deal with h0 and h1
     if is_tensor:
         prediction_volume = prediction_volume.cpu().detach().numpy().astype(np.float64)
-        gt_persitent_diagram = gt_persitent_diagram.cpu().detach().numpy().astype(np.float64)
+        gt_persitent_diagram = gt_persitent_diagram.cpu().detach().numpy().astype(np.float64)[0]
+    assert len(gt_persitent_diagram.shape)==2
     # array2=array2-0.02+np.random.uniform(low=-0.01, high=0.01, size=array2.shape)
     cp1 = CubicalPersistence()
     # Compute the persistence diagrams for the input tensors
@@ -28,7 +29,8 @@ def calculate_wasserstein_distance(prediction_volume, gt_persitent_diagram, is_t
     # print(prediction_volume.shape, 'max value', np.max(prediction_volume))
     start = time.time()
     # dgm1 = cp1.fit_transform_plot(array1[np.newaxis, ...])[0]
-    dgm1 = cp1.fit_transform(prediction_volume[np.newaxis, ...])[0]
+    prediction_diagram = cp1.fit_transform(prediction_volume[np.newaxis, ...])[0]
+    assert len(prediction_diagram.shape)==2
 
     end = time.time()
     print('time usage   ',end - start)
@@ -42,39 +44,38 @@ def calculate_wasserstein_distance(prediction_volume, gt_persitent_diagram, is_t
     # dgm2 = cp2.fit_transform(gt_persitent_diagram[np.newaxis, ...])[0]
     # end = time.time()
     # print('time usage   ', end - start)
-    dgm2=gt_persitent_diagram
 
-    dgm1_h_arr=dgm1[:,2].astype(int)
+    dgm1_h_arr=prediction_diagram[:,2].astype(int)
     dgm1_h0_num,dgm1_h1_num=np.unique(dgm1_h_arr,return_counts=True)[1]
-    dgm2_h_arr = dgm2[:, 2].astype(int)
+    dgm2_h_arr = gt_persitent_diagram[:, 2].astype(int)
     dgm2_h0_num, dgm2_h1_num = np.unique(dgm2_h_arr, return_counts=True)[1]
     if dgm1_h0_num>dgm2_h0_num:
-        dgm2_arr_list=np.vsplit(dgm2,np.array([dgm2_h0_num,]))
+        dgm2_arr_list=np.vsplit(gt_persitent_diagram,np.array([dgm2_h0_num,]))
         zero_arr_to_add=np.zeros((dgm1_h0_num-dgm2_h0_num,3))
         dgm2_arr_list.insert(1,zero_arr_to_add)
-        dgm2=np.concatenate(dgm2_arr_list)
+        gt_persitent_diagram=np.concatenate(dgm2_arr_list)
     elif dgm1_h0_num<dgm2_h0_num:
-        dgm1_arr_list = np.vsplit(dgm1, np.array([dgm1_h0_num,]))
+        dgm1_arr_list = np.vsplit(prediction_diagram, np.array([dgm1_h0_num,]))
         zero_arr_to_add = np.zeros((dgm2_h0_num - dgm1_h0_num, 3))
         dgm1_arr_list.insert(1, zero_arr_to_add)
-        dgm1 = np.concatenate(dgm1_arr_list)
+        prediction_diagram = np.concatenate(dgm1_arr_list)
 
-    dgm1_h_arr = dgm1[:, 2].astype(int)
+    dgm1_h_arr = prediction_diagram[:, 2].astype(int)
     dgm1_h0_num, dgm1_h1_num = np.unique(dgm1_h_arr, return_counts=True)[1]
-    dgm2_h_arr = dgm2[:, 2].astype(int)
+    dgm2_h_arr = gt_persitent_diagram[:, 2].astype(int)
     dgm2_h0_num, dgm2_h1_num = np.unique(dgm2_h_arr, return_counts=True)[1]
     if dgm1_h1_num > dgm2_h1_num:
-        dgm2_arr_list = np.vsplit(dgm2, np.array([dgm2_h0_num,]))
+        dgm2_arr_list = np.vsplit(gt_persitent_diagram, np.array([dgm2_h0_num,]))
         zero_arr_to_add = np.zeros((dgm1_h1_num - dgm2_h1_num, 3))
         zero_arr_to_add[:,2]=1
         dgm2_arr_list.append(zero_arr_to_add)
-        dgm2 = np.concatenate(dgm2_arr_list)
+        gt_persitent_diagram = np.concatenate(dgm2_arr_list)
     elif dgm1_h1_num < dgm2_h1_num:
-        dgm1_arr_list = np.vsplit(dgm1, np.array([dgm1_h0_num,]))
+        dgm1_arr_list = np.vsplit(prediction_diagram, np.array([dgm1_h0_num,]))
         zero_arr_to_add = np.zeros((dgm2_h1_num - dgm1_h1_num, 3))
         zero_arr_to_add[:,2]=1
         dgm1_arr_list.append(zero_arr_to_add)
-        dgm1 = np.concatenate(dgm1_arr_list)
+        prediction_diagram = np.concatenate(dgm1_arr_list)
 
 
     # print(dgm1.shape, dgm2.shape)
@@ -82,7 +83,7 @@ def calculate_wasserstein_distance(prediction_volume, gt_persitent_diagram, is_t
     pwd = PairwiseDistance(metric='wasserstein', metric_params={'p': 1})
     # filter_this=ForgetDimension()
     # # Calculate the Wasserstein distance between the persistence diagrams
-    wasserstein_dist = pwd.fit_transform(np.array([dgm1, dgm2]))
+    wasserstein_dist = pwd.fit_transform(np.array([prediction_diagram, gt_persitent_diagram]))
     # print(wasserstein_dist)
 
 
@@ -151,6 +152,7 @@ if __name__ == "__main__":
         background_edt[background_edt > 9] = 9
         norm_gt_edt = ((9 - background_edt) / 9).astype(
             np.float32)  # the normalize distance from labelmembrane to backgroud
+        norm_gt_edt=resize(norm_gt_edt, (192, 288, 160), mode='constant', cval=0, order=1, anti_aliasing=True)
 
         start = time.time()
 
@@ -173,7 +175,7 @@ if __name__ == "__main__":
         background_edt[background_edt > 9] = 9
         norm_gt_edt = ((9 - background_edt) / 9).astype(
             np.float32)  # the normalize distance from labelmembrane to backgroud
-
+        norm_gt_edt=resize(norm_gt_edt, (192, 288, 160), mode='constant', cval=0, order=1, anti_aliasing=True)
         start = time.time()
 
         cp2 = CubicalPersistence()

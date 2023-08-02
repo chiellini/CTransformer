@@ -16,12 +16,7 @@ get_cell: False
 # Data parameters
 test_data_path: ./DataSource/TrainingandEvaluation
 prediction_save_path: ./OutputData/
-#predicting_embryos: [221017plc1p2]
-#raw_size: [94, 712, 512]
-## [205, 205, 255, 195, 195, 185, 220, 195, 195, 195, 140, 155]
-#max_times: [240]
 is_input_nuc_channel: True
-
 test_transforms: # for testing
   Compose([
     Resize((256, 352, 224)),

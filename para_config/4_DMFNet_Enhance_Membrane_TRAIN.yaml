@@ -2,23 +2,24 @@
 # Parameters for training
 # =================================
 train_data_dir: ./DataSource/TrainingandEvaluation/training
-seg_membrane_input_root: ./OutputData/VNet_testing/training
+seg_membrane_input_root: ./OutputData/VNet_testing
+seed: 1024
+workers: 8
 
+
+# ===============================================================
 net: DMFNet #  Network used for training.
 net_params: # network parameters - import
-  in_channels: 1 # MRI have 4, now we are using raw_memb, raw_nuc, waiting pixel_to_nuc_dis
+  in_channels: 2 # MRI have 4, now we are using raw_memb, raw_nuc, waiting pixel_to_nuc_dis
   n_first: 32
   conv_channels: 64
   groups: 16
   norm: in # batch normalization? instance normalization? group normalization? synchronized batch normalization?
   out_class: 1
-#mse_loss
-#criterion: topological_membrane_loss
+
+
 is_loss_use_topo: True
-#criterion_kwargs:
-#  weight_type: square
 dataset_name: NiigzMembraneEnhancementTrainDataset
-seed: 1024
 batch_size: 1 # must be one, topological comparison support one by one only
 num_epochs: 100
 save_freq: 10     # save every 10 epochs , One Epoch is when an ENTIRE dataset is passed forward and backward through the neural network only ONCE.
@@ -29,9 +30,8 @@ opt_params:
   lr: 5e-3
   weight_decay: 1e-5
   amsgrad: true
-workers: 8 # process to load training data
 
-train_transforms: # for training
+train_transforms: # for training, 0.75 of the raw, which is a compromise
   Compose([
     Resize((192, 288, 160)),
     RandomIntensityChange([0.1, 0.1]),
@@ -39,6 +39,7 @@ train_transforms: # for training
     NumpyType((np.float32, np.float32, np.float32, np.float32))
     ])
 
+#    Resize((256, 352, 224)),
 
 
 

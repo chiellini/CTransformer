@@ -164,7 +164,7 @@ def testing_seg_memb(validation_dataloader, model,gpu_device,savepath, embryo_na
         # ===================================================================
 
 
-def validating_seg_memb(validation_dataloader, model,gpu_device,savepath, embryo_names):
+def validating_seg_memb(validation_dataloader, model,gpu_device,savepath, embryo_names,current_best_memb_mse=None):
     model.eval()
     runtimes = []
     mean_square_error_list=[]
@@ -205,23 +205,23 @@ def validating_seg_memb(validation_dataloader, model,gpu_device,savepath, embryo
         # ========================================================================================
 
         # distance map prediction
+        embryo_name, tp = embryo_names[i].split('_')[:2]
+        gt_memb = gt_memb[0, 0, :, :, :]
+        # print(pred_memb.shape,gt_memb.shape,torch.unique(pred_memb),torch.unique(gt_memb))
+        mean_square_error_loss = mean_squared_log_error(pred_memb, gt_memb)
+        mean_square_error_list.append(mean_square_error_loss * int(tp))
+
+        cosine_similarity_ = cosine_similarity(pred_memb, gt_memb)
+        cosine_similarity_list.append(cosine_similarity_ * int(tp))  # bigger is better
+
+        vnet_softmax_dice_score_loss = vnet_softmax_dice_score(pred_memb, gt_memb)
+        vnet_dice_score_list.append(vnet_softmax_dice_score_loss * int(tp))  # less is better
+
         # ==========================================================================
-        embryo_name,tp=embryo_names[i].split('_')[:2]
         save_path = os.path.join(savepath,  embryo_name+'_'+tp+ "_segMemb.nii.gz")
         nib_save((pred_memb_resized * 256).astype(np.uint8), save_path)
         # ====================================================================
-        # todo : calculate the error between prediction and grountruth
-        gt_memb=gt_memb[0,0,:,:,:]
-        # print(pred_memb.shape,gt_memb.shape,torch.unique(pred_memb),torch.unique(gt_memb))
 
-        mean_square_error_loss = mean_squared_log_error(pred_memb, gt_memb)
-        mean_square_error_list.append(mean_square_error_loss*int(tp))
-
-        cosine_similarity_ = cosine_similarity(pred_memb, gt_memb)
-        cosine_similarity_list.append(cosine_similarity_*int(tp)) # bigger is better
-
-        vnet_softmax_dice_score_loss = vnet_softmax_dice_score(pred_memb, gt_memb)
-        vnet_dice_score_list.append(vnet_softmax_dice_score_loss*int(tp)) # less is better
 
     mean_square_error_valid=sum(mean_square_error_list)/len(mean_square_error_list)
     cosine_similarity_valid=sum(cosine_similarity_list)/len(cosine_similarity_list)

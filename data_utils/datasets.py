@@ -556,22 +556,24 @@ class NiigzMembraneEnhancementTrainDataset(Dataset):
 
     def __getitem__(self, item):
         embryo_name_tp = self.embryos_name_tp[item]
-        # print('loading ', self.paths[item])
-        if self.suffix == '*.pkl':
-            with open(self.paths[item], 'rb') as fp:
-                loaded_dict = pickle.load(fp)  # Choose whether to need nucleus stack
-        else:
-            loaded_dict = {}
 
+        loaded_dict = {}
+        loaded_dict['seg_memb'] = nib.load(
+            os.path.join(self.data_root, 'SegMemb', '{}_segMemb.nii.gz'.format(embryo_name_tp))).get_fdata()
+        loaded_dict['raw_seg_memb'] = nib.load(
+            os.path.join(self.data_seg_membrane_root, 'training/{}_segMemb.nii.gz'.format(embryo_name_tp))).get_fdata()
         loaded_dict['raw_memb'] = nib.load(
-            os.path.join(self.data_seg_membrane_root, '{}_segMemb.nii.gz'.format(embryo_name_tp))).get_fdata()
-        seg_memb_pd = np.load(os.path.join(self.data_root, 'SegMembEDTPD', '{}.npy'.format(embryo_name_tp)))
-        raw_memb = self.transforms([loaded_dict["raw_memb"]], embryo_name_tp)
-        # print(self.transforms)
-        # print(raw_mem,seg_mem)
-        raw_memb = self.volume2tensor(raw_memb, dim_order=[0, 1, 2])
-        # print(raw_memb,seg_memb_pd)
-        return raw_memb[0], seg_memb_pd
+            os.path.join(self.data_root, 'RawMemb','{}_rawMemb.nii.gz'.format(embryo_name_tp))).get_fdata()
+        # todo: use different edt_threshold for raw mem, seg mem, and seg nuc?
+        assert self.mem_edt_threshold is not None
+        labelled_memb = contour_distance(loaded_dict["seg_memb"], d_threshold=self.mem_edt_threshold)
+        raw_seg_memb,raw_memb,gt_seg_memb = self.transforms([loaded_dict["raw_seg_memb"],loaded_dict['raw_memb'],labelled_memb], embryo_name_tp)
+        raw_image_2channel = np.stack([raw_seg_memb, raw_memb],axis=0)
+        x_raw_image = self.volume2tensor(raw_image_2channel, add_channel=False,
+                                         dim_order=[0, 3, 1, 2])  # [Channel, Depth, Height, Width]
+        gt_seg_memb_pd = np.load(os.path.join(self.data_root, 'SegMembEDTPD', '{}.npy'.format(embryo_name_tp)))
+        seg_edt_memb = self.volume2tensor(gt_seg_memb, add_channel=True, dim_order=[2, 0, 1])
+        return x_raw_image, seg_edt_memb,gt_seg_memb_pd
 
     def volume2tensor(self, volumes0, add_channel=True, dim_order=None):
 
