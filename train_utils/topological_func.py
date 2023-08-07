@@ -3,11 +3,6 @@ import multiprocessing as mp
 import nibabel
 import numpy as np
 
-from tqdm import tqdm
-
-from torch_topological.nn import CubicalComplex
-from torch_topological.nn import WassersteinDistance
-import torch
 from scipy.ndimage import distance_transform_edt
 
 # from scipy.ndimage.morphology import distance_transform_edt
@@ -115,36 +110,36 @@ def calculate_wasserstein_distance(para):
     return wasserstein_dist
 
 
-def calTopoLoss(pred_image, groundtruth_image, dimension):
-    print(pred_image.shape, groundtruth_image.shape)
-    assert pred_image.shape == groundtruth_image.shape
-    # # assert len(pred_image.shape) <= dimension+1
-    # if not is_cpu:
-    #     # https://pytorch-topological.readthedocs.io/en/latest/nn.html
-    cubical_complex1 = CubicalComplex(dim=dimension)
-    topo_distance_calculator = WassersteinDistance(q=1)
-    print('calculating pred cubical complese!!!')
-    start = time.time()
-    pers_info_pred = cubical_complex1(pred_image.squeeze())
-
-    end = time.time()
-    print('time usage   ', end - start)
-
-    print('calculating ground cubical complese!!!')
-    start = time.time()
-    cubical_complex2 = CubicalComplex(dim=dimension)
-
-    pers_info_true = cubical_complex2(groundtruth_image.squeeze())
-    end = time.time()
-    print('time usage   ', end - start)
-
-    # if pred_image.shape[0]>1:
-    topo_losses = torch.stack([
-        topo_distance_calculator(pred_batch, true_batch)
-        for pred_batch, true_batch in zip(pers_info_pred, pers_info_true)
-    ])
-    topo_loss = topo_losses.mean()
-    return topo_loss
+# def calTopoLoss(pred_image, groundtruth_image, dimension):
+#     print(pred_image.shape, groundtruth_image.shape)
+#     assert pred_image.shape == groundtruth_image.shape
+#     # # assert len(pred_image.shape) <= dimension+1
+#     # if not is_cpu:
+#     #     # https://pytorch-topological.readthedocs.io/en/latest/nn.html
+#     cubical_complex1 = CubicalComplex(dim=dimension)
+#     topo_distance_calculator = WassersteinDistance(q=1)
+#     print('calculating pred cubical complese!!!')
+#     start = time.time()
+#     pers_info_pred = cubical_complex1(pred_image.squeeze())
+#
+#     end = time.time()
+#     print('time usage   ', end - start)
+#
+#     print('calculating ground cubical complese!!!')
+#     start = time.time()
+#     cubical_complex2 = CubicalComplex(dim=dimension)
+#
+#     pers_info_true = cubical_complex2(groundtruth_image.squeeze())
+#     end = time.time()
+#     print('time usage   ', end - start)
+#
+#     # if pred_image.shape[0]>1:
+#     topo_losses = torch.stack([
+#         topo_distance_calculator(pred_batch, true_batch)
+#         for pred_batch, true_batch in zip(pers_info_pred, pers_info_true)
+#     ])
+#     topo_loss = topo_losses.mean()
+#     return topo_loss
 
 
 if __name__ == "__main__":
