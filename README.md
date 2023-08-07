@@ -31,9 +31,10 @@ Use spatial and temporal information of 2D C. elegans images stacks to push the 
   * [X] V-net - 66 million parameters (20230212)
   * [ ] 3DUnet - 7 million parameters (20230123)
   * [X] StarDist - using new image features (20230123)
+  * [ ] nnUNet - super parameters automatically adjusting
   * [ ] ViT - 
   * [ ] Unetr - 
-  * [ ] SwinUnetr -
+  * [X] SwinUnetr - really useful, 40% improvement of VNet
   * [ ] automatically selecting network model
 * [ ] Add Input Channel
   * [X] raw nuc (green) channel (20221215)
@@ -47,7 +48,7 @@ Use spatial and temporal information of 2D C. elegans images stacks to push the 
   * [ ] only membrane multiple class classification
   * [ ] both membrane and nuclei edt regression
   * [ ] both membrane and nuclei edt multiple class classification
-  * [ ] 3 loss part: membrane, nuclei edt, avearage distance from pixel to nearest 3 nuclei
+  * [ ] 3 loss part: membrane, nuclei edt (Should use!!!), dice score, other shape descriptors (by zhaoke)
     
 
 ## New Confocal Images Segmentation
