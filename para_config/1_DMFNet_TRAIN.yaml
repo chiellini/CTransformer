@@ -25,6 +25,8 @@ num_epochs: 5000
 show_image_freq: 10
 show_loss_freq: 10
 
+valid_save_freq: 100     # validation and save tmp model should be the same
+is_connect_visdom: False
 # ====================================================================
 
 start_iter: 0

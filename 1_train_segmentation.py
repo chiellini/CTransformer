@@ -19,7 +19,6 @@ import torch.nn
 
 # ------------------import user's package-------------
 import para_config.parser as parser_pack
-from train_utils.show_train import Visualizer
 from train_utils import criterions
 import networks
 from data_utils import datasets
@@ -50,8 +49,10 @@ path_cpkts = integrated_args.makedir()
 integrated_args.path_resume = os.path.join(path_cpkts, integrated_args.get('restore', ''))
 print(integrated_args.path_resume)
 
-if integrated_args.show_image_freq > 0 or integrated_args.show_loss_freq > 0:
-    visualizer = Visualizer(1)
+if integrated_args.get('is_connect_visdom',False):
+    if integrated_args.show_image_freq > 0 or integrated_args.show_loss_freq > 0:
+        from train_utils.show_train import Visualizer
+        visualizer = Visualizer(1)
 
 
 def main():
@@ -198,21 +199,24 @@ def main():
 
         # =============================================================
         #   Show mmiddle results
-        if integrated_args.show_image_freq > 0 and (i % integrated_args.show_image_freq) == 0:
-            slice_num = raw_mem_nuc_transformed.shape[-1] // 2
-            image_dict = dict(Raw1=raw_mem_nuc_transformed[0, 0, :, :, slice_num].float(),
+        if integrated_args.get('is_connect_visdom',False):
+ 
+            if integrated_args.show_image_freq > 0 and (i % integrated_args.show_image_freq) == 0:
+                slice_num = raw_mem_nuc_transformed.shape[-1] // 2
+                image_dict = dict(Raw1=raw_mem_nuc_transformed[0, 0, :, :, slice_num].float(),
                               Raw2=raw_mem_nuc_transformed[0, 1, :, :, slice_num].float(),
                               target_bin=labeled_mem_nuc_gt[0, 0, :, :, slice_num].float(),
                               output_bin=output_pred[0, 0, :, :, slice_num].float())
 
-            visualizer.show_current_images(image_dict)
+                visualizer.show_current_images(image_dict)
+        if integrated_args.get('is_connect_visdom',False):
 
-        if integrated_args.show_loss_freq > 0 and (i % integrated_args.show_loss_freq) == 0:
-            # mean_square_log_error_loss = mean_squared_log_error(output_pred, labeled_mem_nuc_gt)*100
-
-            # cosine_similarity_ = cosine_similarity(output_pred, labeled_mem_nuc_gt)
-
-            visualizer.plot_current_losses(progress_ratio=(i + 1) / enum_batches,
+            if integrated_args.show_loss_freq > 0 and (i % integrated_args.show_loss_freq) == 0:
+                # mean_square_log_error_loss = mean_squared_log_error(output_pred, labeled_mem_nuc_gt)*100
+    
+                # cosine_similarity_ = cosine_similarity(output_pred, labeled_mem_nuc_gt)
+    
+                visualizer.plot_current_losses(progress_ratio=(i + 1) / enum_batches,
                                            losses=dict(loss=loss.item()))
         # =============================================================
 
