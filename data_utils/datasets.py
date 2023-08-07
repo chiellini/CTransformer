@@ -571,9 +571,8 @@ class NiigzMembraneEnhancementTrainDataset(Dataset):
         raw_image_2channel = np.stack([raw_seg_memb, raw_memb],axis=0)
         x_raw_image = self.volume2tensor(raw_image_2channel, add_channel=False,
                                          dim_order=[0, 3, 1, 2])  # [Channel, Depth, Height, Width]
-        gt_seg_memb_pd = np.load(os.path.join(self.data_root, 'SegMembEDTPD', '{}.npy'.format(embryo_name_tp)))
         seg_edt_memb = self.volume2tensor(gt_seg_memb, add_channel=True, dim_order=[2, 0, 1])
-        return x_raw_image, seg_edt_memb,gt_seg_memb_pd
+        return x_raw_image, seg_edt_memb,os.path.join(self.data_root, 'SegMembEDTPD', '{}.npy'.format(embryo_name_tp))
 
     def volume2tensor(self, volumes0, add_channel=True, dim_order=None):
 

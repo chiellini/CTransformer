@@ -27,7 +27,7 @@ path = os.path.dirname(__file__)
 this_parameters = argparse.ArgumentParser()
 this_parameters.add_argument('-cfg', '--cfg', default='PREDICTION', required=True, type=str,
                              help='Your detailed configuration of the network')
-this_parameters.add_argument('-gpu', '--gpu', default=[1], type=str,
+this_parameters.add_argument('-gpu', '--gpu', default=[1], type=str, # SHOULD BE THE SAME AS TRAINING
                              help='support one GPU & multiple GPUs.')
 # this_parameters.add_argument('-restore', '--restore', default='', type=str)
 this_parameters.add_argument('--show_image_freq', default=20, type=int, help="frequency of showing MembAndNuc")

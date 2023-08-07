@@ -103,8 +103,8 @@ def main():
         print("=" * 20 + "Loading parameters {}".format(absolute_model_path) + "=" * 20)
         assert os.path.isfile(absolute_model_path), "{} ".format(absolute_model_path) + "doesn't exist"
         check_point = torch.load(absolute_model_path)
-        integrated_args.start_iter = check_point["iter"]
-        model.load_state_dict(check_point["state_dict"])
+        # integrated_args.start_iter = check_point["iter"]
+        # model.load_state_dict(check_point["state_dict"])
         msg = ("Loaded trained model {}".format(absolute_model_path, check_point["iter"]))
         msg = "\n"+msg
         logging.info(msg)

@@ -2,7 +2,7 @@
 # Parameters for training
 # =================================
 train_data_dir: ./DataSource/TrainingandEvaluation/training
-seg_membrane_input_root: ./OutputData/VNet_testing
+seg_membrane_input_root: ./OutputData/SwinUNETR_testing
 seed: 1024
 workers: 8
 
@@ -17,12 +17,12 @@ net_params: # network parameters - import
   norm: in # batch normalization? instance normalization? group normalization? synchronized batch normalization?
   out_class: 1
 
-
 is_loss_use_topo: True
 dataset_name: NiigzMembraneEnhancementTrainDataset
-batch_size: 1 # must be one, topological comparison support one by one only
+batch_size: 6
+
 num_epochs: 100
-save_freq: 10     # save every 10 epochs , One Epoch is when an ENTIRE dataset is passed forward and backward through the neural network only ONCE.
+save_freq: 5     # save every 10 epochs , One Epoch is when an ENTIRE dataset is passed forward and backward through the neural network only ONCE.
 
 start_iter: 0
 opt: Adam # how to fit? Adam or SGD?
@@ -34,12 +34,12 @@ opt_params:
 train_transforms: # for training, 0.75 of the raw, which is a compromise
   Compose([
     Resize((192, 288, 160)),
-    RandomIntensityChange([0.1, 0.1]),
     RandomFlip(0),
     NumpyType((np.float32, np.float32, np.float32, np.float32))
     ])
 
 #    Resize((256, 352, 224)),
+#    RandomIntensityChange([0.1, 0.1]),
 
 
 

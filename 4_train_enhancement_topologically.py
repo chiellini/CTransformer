@@ -27,7 +27,7 @@ from data_utils.sampler import CycleSampler, RandomSampler
 from data_utils.data_util_func import init_fn
 # from train_utils.loss_func import calTopoLoss
 from train_utils.criterions import mse_loss, generalized_dice_loss, torch_mse_log_loss
-from train_utils.topological_func import calculate_wasserstein_distance
+from train_utils.topological_func import multiple_process_calculate_wassertein_distance
 from train_utils.validation_during_training import validation_in_training
 
 cudnn.benchmark = True  # let auto-tuner find the most efficient network (used in fixed network.)
@@ -36,11 +36,11 @@ cudnn.benchmark = True  # let auto-tuner find the most efficient network (used i
 this_parameters = argparse.ArgumentParser()
 this_parameters.add_argument('-cfg', '--cfg', default='TRAIN', required=True, type=str,
                              help='Your detailed configuration of the network')
-this_parameters.add_argument('-gpu', '--gpu', default=[1], type=str,
+this_parameters.add_argument('-gpu', '--gpu', default=[0,1], type=str,
                              help='support one GPU & multiple GPUs.')
 # this_parameters.add_argument('-restore', '--restore', default='', type=str)
-this_parameters.add_argument('--show_image_freq', default=5, type=int, help="frequency of showing MembAndNuc")
-this_parameters.add_argument('--show_loss_freq', default=5, type=int, help="frequency of showing loss")
+this_parameters.add_argument('--show_image_freq', default=2, type=int, help="frequency of showing MembAndNuc")
+this_parameters.add_argument('--show_loss_freq', default=2, type=int, help="frequency of showing loss")
 
 ## parse arguments
 this_args = this_parameters.parse_args()
@@ -96,7 +96,7 @@ def main():
             this_optimizer.load_state_dict(checkpoint["optim_dict"])
             msg = "==>Finish loading checkpoint {}".format(integrated_args.path_resume)
         else:
-            msg = "==>!!! Cannot find checkpoint at {}".format(integrated_args.path_resume)
+            msg = "==>No checkpoint at {} and training from random state".format(integrated_args.path_resume)
     else:
         msg = "-" * 20 + "New training" + "-" * 20
     logging.info(msg)
@@ -154,28 +154,34 @@ def main():
 
         #  go through the network
 
-        raw_mem_nuc_transformed, labeled_mem_nuc_gt, gt_persistent_diagram = data
+        raw_mem_nuc_transformed, labeled_mem_nuc_gt, gt_persistent_diagram_paths = data
         labeled_mem_nuc_gt = labeled_mem_nuc_gt.to(device)
 
         # gt_persistent_diagram = gt_persistent_diagram.to(device)
         # labeled_mem_nuc_gt
         print('input of network raw data shape: ', raw_mem_nuc_transformed.shape, '<-> labelled data edt shape: ',
-              labeled_mem_nuc_gt.shape, 'persistent diagram shape: ',
-              gt_persistent_diagram.shape)
+              labeled_mem_nuc_gt.shape, 'persistent diagram path: ',
+              gt_persistent_diagram_paths)
         output_pred = this_network(raw_mem_nuc_transformed.to(device))
 
         # todo: rewrite the criterion method so that the loss function can be applied on multiple channel and batch
         # print(output_pred.shape)
-        assert output_pred.shape[0] == 1
-        if output_pred.shape[1] > 1:  # multiple channel output
-            output_pred = output_pred[0, 0, :, :, :]
+        assert output_pred.shape[1] == 1
+        assert labeled_mem_nuc_gt.shape[1] == 1
 
-        mean_square_log_error_loss = torch_mse_log_loss(output_pred, labeled_mem_nuc_gt) * 100
 
-        pd_loss = calculate_wasserstein_distance(output_pred, gt_persistent_diagram, is_tensor=True)
-        weight_for_loss = (raw_mem_nuc_transformed != 0).sum() / (raw_mem_nuc_transformed == 0).sum()
-        loss = pd_loss * (weight_for_loss + mean_square_log_error_loss)
-        print(mean_square_log_error_loss, pd_loss)
+        mean_square_log_error_loss = torch_mse_log_loss(output_pred, labeled_mem_nuc_gt) * 10
+        weight_for_loss = (raw_mem_nuc_transformed != 0).sum() / (raw_mem_nuc_transformed == 0).sum().to(device)
+
+        if integrated_args.is_loss_use_topo:
+
+            pd_loss = 0.0005*torch.mean(torch.from_numpy(np.array(
+                multiple_process_calculate_wassertein_distance(output_pred, gt_persistent_diagram_paths,integrated_args.batch_size)))).to(device)
+            loss = weight_for_loss * (pd_loss + mean_square_log_error_loss)
+            print(mean_square_log_error_loss, pd_loss)
+        else:
+            loss = weight_for_loss * mean_square_log_error_loss
+            print(mean_square_log_error_loss)
         #  backward
         this_optimizer.zero_grad()
         loss.backward()
@@ -187,6 +193,7 @@ def main():
             slice_num = raw_mem_nuc_transformed.shape[-1] // 2
             image_dict = dict(Raw1=raw_mem_nuc_transformed[0, 0, :, :, slice_num].float(),
                               Raw2=raw_mem_nuc_transformed[0, 1, :, :, slice_num].float(),
+                              target=labeled_mem_nuc_gt[0, 0, :, :, slice_num].float(),
                               output_bin=output_pred[0, 0, :, :, slice_num].float())
 
             visualizer.show_current_images(image_dict)
@@ -201,7 +208,7 @@ def main():
 
         #  ===============save trained model and test it if it is the best model==========
 
-        if (i + 1) % int(enum_batches * integrated_args.valid_save_freq) == 0:
+        if (i + 1) % int(enum_batches * integrated_args.save_freq) == 0:
             file_name = os.path.join(path_cpkts, "model_epoch_{}.pth".format(epoch))
             torch.save(dict(
                 iter=i,

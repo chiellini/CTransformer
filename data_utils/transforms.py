@@ -295,9 +295,9 @@ class Resize(Base):
 
     def tf(self, image, image_name,k=0):
         if k == 0:
-            resized_stack = resize(image, self.target_size, mode='constant', cval=0, order=1, anti_aliasing=True)
+            resized_stack = resize(image, self.target_size, mode='constant', cval=0, order=1, anti_aliasing=False)
         else:
-            resized_stack = resize(image, self.target_size, mode='constant', cval=0, order=0, anti_aliasing=True)
+            resized_stack = resize(image, self.target_size, mode='constant', cval=0, order=0, anti_aliasing=False)
         return resized_stack
 
 
