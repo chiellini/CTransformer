@@ -54,6 +54,7 @@ print(integrated_args.path_resume)
 if integrated_args.show_image_freq > 0 or integrated_args.show_loss_freq > 0:
     visualizer = Visualizer(1)
 
+print("git远程修改 test1 by zhuzhen ")
 
 def main():
     # =====================================================
