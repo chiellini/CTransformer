@@ -16,7 +16,7 @@ import networks
 from data_utils import datasets
 import para_config.parser as parser_pack
 from segmentation_utils.prediction import testing_multiple_tiler_seg_memb
-from segmentation_utils.instance_segmentation import test_membrane2cell
+from segmentation_utils.instance_segmentation import run_membrane2cell
 
 
 # validate the model on validation dataset
@@ -145,7 +145,7 @@ def main():
 
     if integrated_args.get_cell:
         # read the binary segmentation in segMemb folder and process them
-        test_membrane2cell(integrated_args)
+        run_membrane2cell(integrated_args)
 
 
 if __name__ == "__main__":

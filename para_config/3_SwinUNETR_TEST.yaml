@@ -1,6 +1,7 @@
 # =================================
 # Parameters for prediction (Paras for training will be preserved)
 # =================================
+workflow_step: 3_TEST
 net: SwinUNETR #  Network used for training.
 net_params: # network parameters - import
   img_size: (128,128,128)
@@ -14,10 +15,6 @@ trained_model: ./ckpts/SwinUNETR/edt_swinunetr_1200_best.pth
 seed: 1024
 
 
-
-get_memb_bin: True
-get_cell: False
-
 # Data parameters
 test_data_path: ./DataSource/TrainingandEvaluation
 prediction_save_path: ./OutputData/
@@ -29,7 +26,6 @@ test_transforms: # for testing
     ])
 
 # =================================
-# Parameters for GUI data
+# Parameters for Cell Instance Segmentation
 # =================================
-z_resolutions: [0.18] #  0.09 * int(94*0.43/0.09) / 224 = 0.18040178571
-gui_folder: ./gui
+valid_data_dir: ./DataSource/TrainingandEvaluation/evaluation

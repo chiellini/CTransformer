@@ -32,7 +32,7 @@ from monai.utils import ensure_tuple_rep, look_up_option, optional_import
 rearrange, _ = optional_import("einops", name="rearrange")
 
 __all__ = [
-    "ParaSwinUNETR",
+    "ParallelSwinUNETR",
     "window_partition",
     "window_reverse",
     "WindowAttention",
@@ -43,54 +43,7 @@ __all__ = [
     "BasicLayer",
     "SwinTransformer",
 ]
-def ELUCons(elu, nchan):
-    if elu:
-        return nn.ELU(inplace=True)
-    else:
-        return nn.PReLU(nchan)
-
-
-# normalization between sub-volumes is necessary
-# for good performance
-class ContBatchNorm3d(nn.modules.batchnorm._BatchNorm):
-    def _check_input_dim(self, input):
-        if input.dim() != 5:
-            raise ValueError('expected 5D input (got {}D input)'
-                             .format(input.dim()))
-
-    def forward(self, input):
-        self._check_input_dim(input)
-        return F.batch_norm(
-            input, self.running_mean, self.running_var, self.weight, self.bias,
-            True, self.momentum, self.eps)
-class OutputTransition(nn.Module):
-    def __init__(self, inChans, elu, nll):
-        super(OutputTransition, self).__init__()
-        self.conv1 = nn.Conv3d(inChans, 2, kernel_size=5, padding=2)
-        self.bn1 = ContBatchNorm3d(2)
-        self.relu1 = ELUCons(elu, 1)
-        self.conv2 = nn.Conv3d(2, 2, kernel_size=1)
-        if nll:
-            self.softmax = F.log_softmax
-        else:
-            self.softmax = F.softmax
-
-    def forward(self, x):
-        # convolve 32 down to 2 channels
-        # print(x.shape)
-        out = self.relu1(self.bn1(self.conv1(x)))
-        out = self.conv2(out)
-
-        # make channels the last axis
-        # out = out.permute(0, 2, 3, 4, 1).contiguous()
-        # flatten
-        # out = out.view(out.numel() // 2, 2)
-        # print(out.shape)
-        out = self.softmax(out,dim=1)
-        # print(out.shape)
-        # treat channel 0 as the predicted output
-        return out
-class ParaSwinUNETR(nn.Module):
+class ParallelSwinUNETR(nn.Module):
     """
     Swin UNETR based on: "Hatamizadeh et al.,
     Swin UNETR: Swin Transformers for Semantic Segmentation of Brain Tumors in MRI Images
@@ -296,7 +249,7 @@ class ParaSwinUNETR(nn.Module):
 
         self.out = UnetOutBlock(spatial_dims=spatial_dims, in_channels=feature_size, out_channels=out_channels*2)
 
-        self.real_out=OutputTransition(out_channels*2,True, False)
+        self.out_edt = nn.Sigmoid()
     def load_from(self, weights):
         with torch.no_grad():
             self.swinViT.patch_embed.proj.weight.copy_(weights["state_dict"]["module.patch_embed.proj.weight"])
@@ -349,18 +302,19 @@ class ParaSwinUNETR(nn.Module):
     def forward(self, x_in):
         hidden_states_out = self.swinViT(x_in, self.normalize)
         enc0 = self.encoder1(x_in)
-        enc1 = self.encoder2(hidden_states_out[1])
-        enc2 = self.encoder3(hidden_states_out[2])
-        enc3 = self.encoder4(hidden_states_out[3])
-        dec4 = self.decoder5(hidden_states_out[4])
-        # dec3 = self.decoder5(dec4, hidden_states_out[3])
-        dec3 = self.decoder4(dec4, enc3)
-        dec2 = self.decoder3(dec3, enc2)
-        dec1 = self.decoder2(dec2, enc1)
-        out = self.decoder1(dec1, enc0)
+        enc1 = self.encoder2(hidden_states_out[0])
+        enc2 = self.encoder3(hidden_states_out[1])
+        enc3 = self.encoder4(hidden_states_out[2])
+        dec4 = self.encoder10(hidden_states_out[4])
+        dec3 = self.decoder5(dec4, hidden_states_out[3])
+        dec2 = self.decoder4(dec3, enc3)
+        dec1 = self.decoder3(dec2, enc2)
+        dec0 = self.decoder2(dec1, enc1)
+        out = self.decoder1(dec0, enc0)
         logits = self.out(out)
-        out = self.real_out(logits)
-        return out
+        # map the infinite number to 0-1
+        real_out = self.out_edt(logits)
+        return real_out
 
 
 def window_partition(x, window_size):
@@ -1142,7 +1096,7 @@ class SwinTransformer(nn.Module):
 
 if __name__ == '__main__':
     input = torch.rand(1, 1, 96, 96, 96)
-    net = ParaSwinUNETR(img_size=(96, 96, 96), in_channels=1, out_channels=1, feature_size=48)
+    net = ParallelSwinUNETR(img_size=(96, 96, 96), in_channels=1, out_channels=1, feature_size=48)
     print(net)
     output = net(input)
     print(output.shape)

@@ -19,6 +19,7 @@ import torch.nn
 
 # ------------------import user's package-------------
 import para_config.parser as parser_pack
+from networks.network_utils import count_network_parameters
 from train_utils import criterions
 import networks
 from data_utils import datasets
@@ -26,7 +27,7 @@ from data_utils.sampler import CycleSampler
 from data_utils.data_util_func import init_fn
 # from train_utils.loss_func import calTopoLoss
 from train_utils.criterions import mse_loss, generalized_dice_loss
-from train_utils.validation_during_training import validation_in_training
+from train_utils.validation_during_training import validate_segmentation_in_training
 
 cudnn.benchmark = True  # let auto-tuner find the most efficient network (used in fixed network.)
 
@@ -37,7 +38,7 @@ this_parameters.add_argument('-cfg', '--cfg', default='TRAIN', required=True, ty
 this_parameters.add_argument('-gpu', '--gpu', default=[0,1], type=str,
                              help='support one GPU & multiple GPUs.')
 # this_parameters.add_argument('-restore', '--restore', default='', type=str)
-this_parameters.add_argument('--show_image_freq', default=20, type=int, help="frequency of showing MembAndNuc")
+this_parameters.add_argument('--show_image_freq', default=5, type=int, help="frequency of showing MembAndNuc")
 this_parameters.add_argument('--show_loss_freq', default=5, type=int, help="frequency of showing loss")
 
 ## parse arguments
@@ -53,7 +54,6 @@ if integrated_args.get('is_connect_visdom',False):
     if integrated_args.show_image_freq > 0 or integrated_args.show_loss_freq > 0:
         from train_utils.show_train import Visualizer
         visualizer = Visualizer(1)
-
 
 def main():
     """
@@ -88,9 +88,10 @@ def main():
         print("Using only one GPU")
         device = torch.device("cuda:"+str(integrated_args.gpu[0]) if torch.cuda.is_available() else "cpu")
         this_network = this_model.to(device)
-    # this_network = torch.nn.DataParallel(this_model).cuda()  # instance
-    # print(this_model, this_network)
-    # make_dot(this_network,params=dict(this_model.named_parameters()))
+    model_parameters_num = count_network_parameters(this_network)
+    msg = '\n The number of the parameters of this network ' + str(model_parameters_num)
+    logging.info(msg)
+
     # todo : how to adjust?modify? Adam or SGD?
     this_optimizer = getattr(torch.optim, integrated_args.opt)(this_network.parameters(), **integrated_args.opt_params)
     this_criterion = getattr(criterions, integrated_args.criterion)

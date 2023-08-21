@@ -24,15 +24,6 @@ show_loss_freq: 10
 
 # ====================validation during training=======================
 valid_data_dir: ./DataSource/TrainingandEvaluation/evaluation
-valid_save_freq: 100     # validation and save tmp model should be the same
-valid_dataset_name: NiigzValidateDataset
-valid_transforms: # for validation
-  Compose([
-    Resize((256, 352, 224)),
-    NumpyType((np.float32, np.float32, np.float32, np.float32))
-    ])
-is_nuc_labelled: False
-is_use_topo_constraint: False
 
 # ====================================================================
 

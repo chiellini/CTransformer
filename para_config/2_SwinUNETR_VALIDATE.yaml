@@ -1,9 +1,8 @@
 # =================================
 # Parameters for training
 # =================================
-#validate_data_dir: ./DataSource/TrainingandEvaluation/training
-##train_embryos: [170614plc1p1, 170704plc1p1]  # embryos used for training.
-##max_times: [94,135]
+workflow_step: 2_VALIDATE
+
 net: SwinUNETR #  Network used for training.
 net_params: # network parameters - import
   img_size: (128,128,128)
@@ -18,6 +17,8 @@ net_params: # network parameters - import
 seed: 1024
 validating_restore_path: /home/cimda/zelinli/CellAtlas/ckpts/SwinUNETR/
 
+get_memb: False
+get_cell: True
 
 # ====================validation during training=======================
 valid_data_dir: ./DataSource/TrainingandEvaluation/evaluation
@@ -30,10 +31,11 @@ valid_transforms: # for validation
     ])
 
 
-# ====================================================================
+# =============Necessary parameters for dataset and membrane2cell=========================
 is_input_nuc_channel: True
 #is_input_pixel_to_nuc_dis: False
 # beside cshaper, cmap, cellatlas, no edt in other method,
 # if edt args is None, there is no edt (binary segmentaiton)
 #nuc_edt_threshold: 9
 mem_edt_threshold: 9 # 15 is from jf, I think it is good before 200-cell stage, maybe try 31
+is_nuc_labelled: True
