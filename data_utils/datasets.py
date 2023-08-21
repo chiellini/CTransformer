@@ -285,12 +285,7 @@ class NiigzValidateDataset(Dataset):
 
     def __getitem__(self, item):
         embryo_name_tp = self.embryos_name_tp[item]
-        # print(self.suffix,'self.suffix is *.nii.gz ',self.suffix is '*.nii.gz')
-        if self.suffix == '*.pkl':
-            with open(self.paths[item], 'rb') as fp:
-                loaded_dict = pickle.load(fp)  # Choose whether to need nucleus stack
-        else:
-            loaded_dict = {}
+        loaded_dict = {}
         if self.is_input_nuc_channel:
             loaded_dict['raw_memb'] = nib.load(
                 os.path.join(self.data_root, 'RawMemb', '{}_rawMemb.nii.gz'.format(embryo_name_tp))).get_fdata()
@@ -299,6 +294,7 @@ class NiigzValidateDataset(Dataset):
                 os.path.join(self.data_root, 'RawNuc', '{}_rawNuc.nii.gz'.format(embryo_name_tp))).get_fdata()
             loaded_dict['seg_memb'] = nib.load(
                 os.path.join(self.data_root, 'SegMemb', '{}_segMemb.nii.gz'.format(embryo_name_tp))).get_fdata()
+
             if self.mem_edt_threshold is not None:
                 labelled_memb = contour_distance(loaded_dict["seg_memb"], d_threshold=self.mem_edt_threshold)
                 raw_memb, raw_nuc, seg_edt_memb = self.transforms(
@@ -311,6 +307,7 @@ class NiigzValidateDataset(Dataset):
             x_raw_image = self.volume2tensor(raw_image_2channel, add_channel=False,
                                              dim_order=[0, 3, 1, 2])  # [Channel, Depth, Height, Width]
             seg_edt_memb = self.volume2tensor(seg_edt_memb, add_channel=True, dim_order=[2, 0, 1])
+
             # print('raw_image_2channel  ', type(raw_image_2channel),raw_image_2channel.shape)
             # print('input raw image 2 channel [Channel, Depth, Height, Width] ', type(x_raw_image),x_raw_image.shape)
             # print('labelled image edt [Channel, Depth, Height, Width]',type(seg_edt_memb_nuc),seg_edt_memb_nuc.shape)

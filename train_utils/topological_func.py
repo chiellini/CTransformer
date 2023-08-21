@@ -13,6 +13,8 @@ import time
 from gtda.homology import CubicalPersistence
 from gtda.diagrams import PairwiseDistance, ForgetDimension, Filtering
 
+from utils.data_io import nib_save, check_folder
+
 
 def multiple_process_calculate_wassertein_distance(predictions, gts, batch_size):
     parameters=[]
@@ -50,7 +52,7 @@ def calculate_wasserstein_distance(para):
     print('calculating pred cubical complese using cpu!!!')
     # print(prediction_volume.shape, 'max value', np.max(prediction_volume))
     start = time.time()
-    # dgm1 = cp1.fit_transform_plot(array1[np.newaxis, ...])[0]
+    # dgm1 = cp1.fit_transform_plot(prediction_volume[np.newaxis, ...])[0]
     prediction_diagram = cp1.fit_transform(prediction_volume[np.newaxis, ...])[0]
     assert len(prediction_diagram.shape) == 2
 
@@ -146,49 +148,7 @@ if __name__ == "__main__":
     from skimage.transform import resize
     import os
 
-    # raw_memb_path=r'/home/cimda/zelinli/CellAtlas/DataSource/TrainingandEvaluation/training/RawMemb/200113plc1p2_178_rawMemb.nii.gz'
-    #
-    # gt_tmp_path=r'/home/cimda/zelinli/CellAtlas/DataSource/TrainingandEvaluation/training/SegMemb/200113plc1p2_178_segMemb.nii.gz'
-    #
-    # raw_data=resize((nibabel.load(raw_memb_path).get_fdata()/256).astype(np.float32),(256,356,224))
-    #
-    # gt_data=resize(nibabel.load(gt_tmp_path).get_fdata(),(256,356,224),anti_aliasing=False)
-    #
-    # background_edt = distance_transform_edt(gt_data == 0)  # calculate the distance from backgroud to labelmembrane
-    # # print(np.unique(background_edt.astype(int), return_counts=True))
-    # background_edt[background_edt > 9] = 9
-    # norm_gt_edt = ((9 - background_edt) / 9).astype(np.float32)  # the normalize distance from labelmembrane to backgroud
-    #
-    #
-    # d=calculate_wasserstein_distance(raw_data,norm_gt_edt,is_tensor=False)
-    # # d=calTopoLoss(torch.from_numpy(raw_data),torch.from_numpy(norm_gt_edt),3)
-
     # print(d)
-
-    SegMembFileList = glob.glob(
-        os.path.join(r'/home/cimda/zelinli/CellAtlas/DataSource/TrainingandEvaluation/evaluation/SegMemb', '*.nii.gz'))
-    for niigz_this in SegMembFileList:
-        gt_data = nibabel.load(niigz_this).get_fdata()
-        background_edt = distance_transform_edt(gt_data == 0)  # calculate the distance from backgroud to labelmembrane
-        # print(np.unique(background_edt.astype(int), return_counts=True))
-        background_edt[background_edt > 9] = 9
-        norm_gt_edt = ((9 - background_edt) / 9).astype(
-            np.float32)  # the normalize distance from labelmembrane to backgroud
-        norm_gt_edt = resize(norm_gt_edt, (192, 288, 160), mode='constant', cval=0, order=1, anti_aliasing=True)
-
-        start = time.time()
-
-        cp2 = CubicalPersistence()
-        print('calculating ground cubical complese using cpu!!!')
-        print(norm_gt_edt.shape, np.max(norm_gt_edt))
-        # dgm2 = cp2.fit_transform_plot(array2[np.newaxis, ...])[0]
-        dgmgt = cp2.fit_transform(norm_gt_edt[np.newaxis, ...])[0]
-        end = time.time()
-        print(niigz_this, 'time usage   ', end - start)
-        embryo_name_tp = '_'.join(os.path.basename(niigz_this).split('.')[0].split('_')[:2])
-        np.save(os.path.join(r'/home/cimda/zelinli/CellAtlas/DataSource/TrainingandEvaluation/evaluation/SegMembEDTPD',
-                             embryo_name_tp + '.npy'), dgmgt)
-
     SegMembFileList = glob.glob(
         os.path.join(r'/home/cimda/zelinli/CellAtlas/DataSource/TrainingandEvaluation/training/SegMemb', '*.nii.gz'))
     for niigz_this in SegMembFileList:
@@ -196,18 +156,32 @@ if __name__ == "__main__":
         background_edt = distance_transform_edt(gt_data == 0)  # calculate the distance from backgroud to labelmembrane
         # print(np.unique(background_edt.astype(int), return_counts=True))
         background_edt[background_edt > 9] = 9
-        norm_gt_edt = ((9 - background_edt) / 9).astype(
-            np.float32)  # the normalize distance from labelmembrane to backgroud
-        norm_gt_edt = resize(norm_gt_edt, (192, 288, 160), mode='constant', cval=0, order=1, anti_aliasing=True)
+        norm_gt_edt = ((9 - background_edt) / 9).astype(np.float64) # the normalize distance from labelmembrane to backgroud
+        # norm_gt_edt_ = (norm_gt_edt*255).astype(np.int16)
+        # print(np.unique(norm_gt_edt_,return_counts=True),norm_gt_edt_.shape)
+        # interpolation.
+        # 0: Nearest - neighbor
+        # 1: Bi - linear(default)
+        # 2: Bi - quadratic
+        # 3: Bi - cubic
+        # 4: Bi - quartic
+        # 5: Bi - quintic
+        # WE DO CALCULATE THE CUBICAL COMPLEXES ON THE GREYSCALE IMAGES/EDT IMAGES
+        norm_gt_edt = (resize(norm_gt_edt, (256, 384, 224),mode='constant',cval=0, order=0,anti_aliasing=False)*255).astype(np.int16)
         start = time.time()
 
-        cp2 = CubicalPersistence()
+        cp2 = CubicalPersistence((0,1,2))
         print('calculating ground cubical complese using cpu!!!')
         print(norm_gt_edt.shape, np.max(norm_gt_edt))
-        # dgm2 = cp2.fit_transform_plot(array2[np.newaxis, ...])[0]
         dgmgt = cp2.fit_transform(norm_gt_edt[np.newaxis, ...])[0]
+
+        # dgmgt = cp2.fit_transform_plot(norm_gt_edt[np.newaxis, ...])[0]
+        print(dgmgt.shape)
         end = time.time()
-        print(niigz_this, 'time usage   ', end - start)
+        print(niigz_this, 'EDT time usage   ', end - start)
+
         embryo_name_tp = '_'.join(os.path.basename(niigz_this).split('.')[0].split('_')[:2])
-        np.save(os.path.join(r'/home/cimda/zelinli/CellAtlas/DataSource/TrainingandEvaluation/training/SegMembEDTPD',
-                             embryo_name_tp + '.npy'), dgmgt)
+        saving_npy=os.path.join(r'/home/cimda/zelinli/CellAtlas/DataSource/TrainingandEvaluation/training/SegMembEDTPD',
+                             embryo_name_tp + '.npy')
+        check_folder(saving_npy)
+        np.save(saving_npy, dgmgt)

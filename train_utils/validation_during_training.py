@@ -6,11 +6,9 @@ from torch.utils.data import DataLoader
 import torch
 
 from segmentation_utils.prediction import validating_seg_memb
-from segmentation_utils.instance_segmentation import validate_membrane2cell
-import networks
 
 
-def validation_in_training(this_model,gpu_device,integrated_args,best_memb_mse):
+def validate_segmentation_in_training(this_model, gpu_device, integrated_args, best_memb_mse):
     # =============================================================
     #  generating seg memb niigz files
     # =============================================================
@@ -39,16 +37,11 @@ def validation_in_training(this_model,gpu_device,integrated_args,best_memb_mse):
             model=this_model,  # model
             gpu_device=gpu_device,
             savepath=saving_prediction_path,  # output folder
-            embryo_names=validation_dataset.get_embryo_names(),
-            current_best_memb_mse=best_memb_mse
+            embryo_names=validation_dataset.get_embryo_names()
             # snapsot=visualizer,  # whether keep snap
         )
     # =====================================================================================================
 
-
-    # # todo : calculate the dice score
-    # # read the binary segmentation in segMemb folder and process them
-    # validate_membrane2cell(integrated_args)
 
     return mean_square_error_loss_avg, nll_error_loss_avg, cross_entropy_error_loss_avg
 

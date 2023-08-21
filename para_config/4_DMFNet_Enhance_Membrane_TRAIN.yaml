@@ -33,7 +33,7 @@ opt_params:
 
 train_transforms: # for training, 0.75 of the raw, which is a compromise
   Compose([
-    Resize((192, 288, 160)),
+    Resize((256, 384, 224)),
     RandomFlip(0),
     NumpyType((np.float32, np.float32, np.float32, np.float32))
     ])

@@ -17,35 +17,34 @@ from scipy.stats import mode
 
 # import user defined library
 from utils.data_io import nib_load, nib_save
-# from utils.data_structure import construct_celltree
+from segmentation_utils.traditional_processing import embryo_egg_edge_generation
 
 # =========================================================================
 #   main function for post prediction
 # =========================================================================
-def segment_membrane(para):
+def instance_segmentation_watershed(para):
     # using watershed instance segmentation
     # transform the binary segmentation (enhanced image) result to the single cell
-    embryo_name = para[0]
+    segCell_saving_path = para[0]
     file_path = para[1]  # the path of segMemb file (memb segmentation result)
     egg_shell = para[2]
     args = para[3]
     # print(para)
-    embryo_name_tp = "_".join(os.path.basename(file_path).split("_")[0:2])
+    embryo_name,tp=os.path.basename(file_path).split("_")[:2]
+    embryo_name_tp = "_".join([embryo_name,tp])
 
     if args.get('is_nuc_labelled', False) and args.get('mem_edt_threshold', None) is not None:
-        print('binary membrane ->> instance segmentation is_nuc_labelled True and mem_edt_treshold is not None')
-        # print('nucleus position watershed and memebrane edt threshold')
 
         # the segNuc file have only one pixel for each nuc, Dr. Cao will dialation to bigger (radius 8)
         segNuc_file = os.path.join(args.valid_data_dir, "SegNuc", embryo_name_tp + "_segNuc.nii.gz")
-        print('binary membrane ->> instance segmentation is_nuc_labelled TRUE and mem_edt is not none')
+        # print('binary membrane ->> instance segmentation is_nuc_labelled TRUE and mem_edt is not none')
 
-        print('reading seg membrane ', file_path, 'seg nucleus file', segNuc_file)
+        # print('reading seg membrane ', file_path, 'seg nucleus file', segNuc_file)
 
         marker_volume = nib_load(segNuc_file)
+        # print(np.unique(marker_volume))
         # marker_volume[memb_edt > 250] = 0  # delete died cells
         marker_volume = ndimage.morphology.grey_dilation(marker_volume, structure=np.ones((7, 7, 7))) - 1
-        #marker_volume = ndimage.morphology.grey_dilation(marker_volume, structure=np.ones((16, 16, 16))) - 1
 
         # add background seeds
         marker_volume[0:2, :, :] = 10000
@@ -57,6 +56,10 @@ def segment_membrane(para):
         # Combine sisters
 
         memb_edt = nib_load(file_path)  # * egg_shell
+        # max_edt_tem=np.max(memb_edt)
+        embryo_egg_edge=embryo_egg_edge_generation(memb_edt)
+        edge_intensity_should_be=max(np.mean(memb_edt[embryo_egg_edge]),np.median(memb_edt[embryo_egg_edge]))
+        memb_edt[embryo_egg_edge]=edge_intensity_should_be
         # =============== change to binary front distance ========================
         # center_mask = memb_edt > (memb_edt.max() * 0.90)
         # center_mask = get_largest_connected_region(center_mask)
@@ -83,35 +86,39 @@ def segment_membrane(para):
         #     if (watershed_seg == i).sum() < 506:
         #         watershed_seg[watershed_seg == i] = 0
 
-        # save result
-        if args.is_validation or args.get('valid_transforms',None) is not None:
-            save_name = os.path.join('./OutputData', args.net + '_validating', 'SegCell',embryo_name_tp+"_segCell.nii.gz")
-        else:
-            save_name = os.path.join('./OutputData', args.net + '_testing', embryo_name, "SegCell", embryo_name_tp+"_segCell.nii.gz")
-        nib_save(watershed_seg.astype(np.uint16), save_name)
+        # Save the segmented cells result!!!!!
 
-    elif args.get('is_nuc_labelled', False) and args.get('mem_edt_threshold', None) is not None:
+        save_name = os.path.join(segCell_saving_path, embryo_name_tp+"_segCell.nii.gz")
+        nib_save(watershed_seg.astype(np.uint16), save_name)
+        print('Finished: ', embryo_name_tp, 'segMemb ---> segCell !')
+
+
+    elif not args.get('is_nuc_labelled', False) and args.get('mem_edt_threshold', None) is not None:
         print('binary membrane ->> instance segmentation is_nuc_labelled False and mem_edt_treshold is not None')
 
         pass
     elif not args.get('is_nuc_labelled', False):
+        # Traditional method, using no nuclei positions to automatically segment the early embryo
         print('binary membrane ->> instance segmentation is_nuc_labelled False')
         image0=nib_load(file_path)
         # Check input is binary image
         labels = np.unique(image0)
         if len(labels) != 2:
-            threhod_tmp = 256 *0.5
+            threshold_tmp = 256 *0.5
 
-            print('Input of post-processing NNNNNNOTTTTTTTT binary, ,',threhod_tmp, 'threshold')
+            print('Input of post-processing NNNNNNOTTTTTTTT binary, and the half of max threshold is set as : ',threshold_tmp)
             # threhod_tmp = 256 * (args.get('mem_edt_threshold', 15) - 2) / args.get('mem_edt_threshold', 15)
             image_tmp = np.zeros(image0.shape)
-            image_tmp[image0 > threhod_tmp] = 1
+            image_tmp[image0 > threshold_tmp] = 1
         else:
             image_tmp = image0
-        cell_bin_image = np.transpose(image_tmp, [2, 1, 0])
+        # enhance the whole embryo edge for skin cellsssss
+        embryo_egg_edge = embryo_egg_edge_generation(image_tmp)
+        image_tmp[embryo_egg_edge] = 1
 
+        # adjust the direction
+        cell_bin_image = np.transpose(image_tmp, [2, 1, 0])
         cell_bin_image = (cell_bin_image == 0).astype(np.uint8)  # change it into cell based image (binary)
-        memb_bin = (cell_bin_image == 0).astype(np.uint8)  # Get binary membrane image
 
         # ===========================================================
         #               Construct weighted graphload ?
@@ -195,10 +202,7 @@ def segment_membrane(para):
         # ===========================================================
         #  Save final result
         # ===========================================================
-        if args.is_validation:
-            save_name = os.path.join('./OutputData', args.net + '_testing', embryo_name_tp+"_segCell.nii.gz")
-        else:
-            save_name = os.path.join('./OutputData', args.net + '_testing', embryo_name, "SegCell", embryo_name_tp+"_segCell.nii.gz")
+        save_name = os.path.join(segCell_saving_path, embryo_name_tp+"_segCell.nii.gz")
         nib_save(merged_seg.transpose([2,1,0]),save_name)
         print('Finished: ', embryo_name_tp, 'segMemb ---> segCell !')
 
@@ -225,11 +229,11 @@ def construct_weighted_graph(bin_image, local_max_h=2):
     local_maxima_mask = h_maxima(bin_cell_edt, local_max_h)
     [maxima_x, maxima_y, maxima_z] = np.nonzero(local_maxima_mask)
     #  find boundary points to force large weight
-    x0 = np.where(maxima_x == 0)[0];
+    x0 = np.where(maxima_x == 0)[0]
     x1 = np.where(maxima_x == volume_shape[0] - 1)[0]
-    y0 = np.where(maxima_y == 0)[0];
+    y0 = np.where(maxima_y == 0)[0]
     y1 = np.where(maxima_y == volume_shape[1] - 1)[0]
-    z0 = np.where(maxima_z == 0)[0];
+    z0 = np.where(maxima_z == 0)[0]
     z1 = np.where(maxima_z == volume_shape[2] - 1)[0]
     b_indx = np.concatenate((x0, y0, z0, x1, y1, z1), axis=None).tolist()
 
@@ -461,7 +465,7 @@ def delete_isolate_labels(discrete_edt):
 
 
 # ================================================================
-#   get egg shell
+#   get egg shell ZELIN: I DONT KNOW WHAT IS THIS
 # ================================================================
 def get_eggshell(raw_image_dir, wide_type_embryo_names, wide_type_name, hollow=False):
     '''
@@ -479,11 +483,11 @@ def get_eggshell(raw_image_dir, wide_type_embryo_names, wide_type_name, hollow=F
 
     embryo_mask = otsu3d(embryo_sum)
     embryo_mask = get_largest_connected_region(embryo_mask)
-    embryo_mask[0:2, :, :] = False;
-    embryo_mask[:, 0:2, :] = False;
+    embryo_mask[0:2, :, :] = False
+    embryo_mask[:, 0:2, :] = False
     embryo_mask[:, :, 0:2] = False
-    embryo_mask[-3:, :, :] = False;
-    embryo_mask[:, -3:, :] = False;
+    embryo_mask[-3:, :, :] = False
+    embryo_mask[:, -3:, :] = False
     embryo_mask[:, :, -3:] = False
     if hollow:
         dilated_mask = ndimage.morphology.binary_dilation(embryo_mask, np.ones((3, 3, 3)), iterations=2)

@@ -1,45 +1,61 @@
 # importing others' packages
 import os
 import glob
+
 from tqdm import tqdm
 import multiprocessing as mp
 
 # importing users' package
-from .ProcessLib import segment_membrane, get_eggshell
+from .ProcessLib import instance_segmentation_watershed,get_eggshell
 
 
-def validate_membrane2cell(args):
+def validate_test_evaluate_membrane2cell(args):
     '''
 
     :param args: transform binary membrane to separate regions using multiple processes
     :return:
     '''
     # for embryo_name in args
-    if args.get('train_transforms',None) is not None:
+    saving_segCell_path=None
+    if args.get('workflow_step',None) == '2_VALIDATE':
         # for validation during training
         file_names = glob.glob(os.path.join('./OutputData', args.net + '_validating', 'SegMemb','*segMemb.nii.gz'))
+        saving_segCell_path=os.path.join('./OutputData', args.net + '_validating', 'SegCell')
+        print(file_names)
+    elif args.get('workflow_step',None) == '3_TEST':
+        # for validation during training
+        file_names = glob.glob(os.path.join('./OutputData', args.net + '_testing', 'SegMemb','*segMemb.nii.gz'))
+        saving_segCell_path=os.path.join('./OutputData', args.net + '_testing', 'SegCell')
+
+        print(file_names)
+    elif args.get('workflow_step',None) == '5_FINAL_EVALUATE':
+        # for validation during training
+        file_names = glob.glob(os.path.join('./OutputData', args.net + '_final_evaluating', 'SegMemb','*segMemb.nii.gz'))
+        saving_segCell_path=os.path.join('./OutputData', args.net + '_final_evaluating', 'SegCell')
         print(file_names)
     else:
-        pass
+        file_names=glob.glob(os.path.join(args.segmented_membrane_path,'*segMemb.nii.gz'))
+        saving_segCell_path=os.path.join(args.segmented_membrane_path, 'SegCell')
+
         # todo: for automatically segmentation
     # embryo_average_mask = get_eggshell(raw_image_dir=args.validate_data_path,wide_type_embryo_names=embryo_names)
-    embryo_average_mask = None
+    embryo_egg_edge = None
     parameters = []
     for file_name in file_names:
         # parameters.append([embryo_name, file_name, embryo_average_mask, args.is_nuc_labelled,args.get('mem_edt_threshold', None),args.predict_data_path])
-        parameters.append([None, file_name, embryo_average_mask, args])
+        parameters.append([saving_segCell_path, file_name, embryo_egg_edge, args])
 
         # segment_membrane([embryo_name, file_name, embryo_mask])
-    mp_cpu_num = int(mp.cpu_count() / 4)
+    mp_cpu_num = int(mp.cpu_count() / 2)
     print('all cpu process is ', mp.cpu_count(), 'we created ', mp_cpu_num)
     mpPool = mp.Pool(mp_cpu_num)
-    for _ in tqdm(mpPool.imap_unordered(segment_membrane, parameters), total=len(parameters),
+    for _ in tqdm(mpPool.imap_unordered(instance_segmentation_watershed, parameters), total=len(parameters),
                   desc="{} membrane --> cell, all cpu process is {}, we created {}".format('validating embryo',
                                                                                            str(mp.cpu_count()),
                                                                                            str(mp_cpu_num))):
         pass
 
-def test_membrane2cell(args):
+def run_membrane2cell(args):
     '''
 
     :param args: transform binary membrane to separate regions using multiple processes
@@ -58,9 +74,9 @@ def test_membrane2cell(args):
         mp_cpu_num=int(mp.cpu_count()/4)
         print('all cpu process is ',mp.cpu_count(),'we created ',mp_cpu_num)
         mpPool = mp.Pool(mp_cpu_num)
-        for _ in tqdm(mpPool.imap_unordered(segment_membrane, parameters), total=len(parameters),
+        for _ in tqdm(mpPool.imap_unordered(instance_segmentation_watershed, parameters), total=len(parameters),
                       desc="{} membrane --> cell, all cpu process is {}, we created {}".format(embryo_name,str(mp.cpu_count()),str(mp_cpu_num))):
             pass
 
-# def combine_cells(args):
-#     combine_division(args.test_embryos, args.max_times, overwrite=False)
+
+

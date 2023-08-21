@@ -1,4 +1,6 @@
 from .DMFNet16 import DMFNet, MDFNetBin, TopoConstraintDMFNet,TopoDMFNet
 from .VNet import VNet
-from .para_swin_unetr import ParaSwinUNETR
+from .parallel_swin_unetr import ParallelSwinUNETR
 from .swin_unetr import SwinUNETR
+from .unet import UNet
+from .vit import ViT

@@ -1,0 +1,19 @@
+from scipy import ndimage
+import numpy as np
+
+
+def embryo_egg_edge_generation(segmented_membrane_volume):
+    # check is binary or not
+    is_binary_seg=len(np.unique(segmented_membrane_volume))==2
+    if is_binary_seg:
+        cell_membrane_whole=ndimage.binary_closing(segmented_membrane_volume,iterations=16)
+    else:
+        max_value_half=np.max(segmented_membrane_volume)//2
+        binary_seg_this=np.zeros(segmented_membrane_volume.shape)
+        binary_seg_this[segmented_membrane_volume>max_value_half]=1
+        cell_membrane_whole= ndimage.binary_closing(binary_seg_this,iterations=16)
+    # embryo_edge_whole_ero=np.logical_xor(ndimage.binary_erosion(cell_membrane_whole,iterations=1),cell_membrane_whole)
+
+    embryo_edge_whole=np.logical_xor(ndimage.binary_erosion(cell_membrane_whole,iterations=2),cell_membrane_whole)
+    # embryo_edge_whole=np.logical_or(embryo_edge_whole_ero,embryo_edge_whole_dia)
+    return embryo_edge_whole

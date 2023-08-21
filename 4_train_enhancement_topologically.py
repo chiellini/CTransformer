@@ -28,7 +28,7 @@ from data_utils.data_util_func import init_fn
 # from train_utils.loss_func import calTopoLoss
 from train_utils.criterions import mse_loss, generalized_dice_loss, torch_mse_log_loss
 from train_utils.topological_func import multiple_process_calculate_wassertein_distance
-from train_utils.validation_during_training import validation_in_training
+from train_utils.validation_during_training import validate_segmentation_in_training
 
 cudnn.benchmark = True  # let auto-tuner find the most efficient network (used in fixed network.)
 
@@ -54,6 +54,7 @@ print(integrated_args.path_resume)
 if integrated_args.show_image_freq > 0 or integrated_args.show_loss_freq > 0:
     visualizer = Visualizer(1)
 
+print("git远程修改 test1 by zhuzhen ")
 
 def main():
     # =====================================================
@@ -170,12 +171,12 @@ def main():
         assert labeled_mem_nuc_gt.shape[1] == 1
 
 
-        mean_square_log_error_loss = torch_mse_log_loss(output_pred, labeled_mem_nuc_gt) * 10
+        mean_square_log_error_loss = torch_mse_log_loss(output_pred, labeled_mem_nuc_gt)
         weight_for_loss = (raw_mem_nuc_transformed != 0).sum() / (raw_mem_nuc_transformed == 0).sum().to(device)
 
         if integrated_args.is_loss_use_topo:
 
-            pd_loss = 0.0005*torch.mean(torch.from_numpy(np.array(
+            pd_loss = 0.5*torch.mean(torch.from_numpy(np.array(
                 multiple_process_calculate_wassertein_distance(output_pred, gt_persistent_diagram_paths,integrated_args.batch_size)))).to(device)
             loss = weight_for_loss * (pd_loss + mean_square_log_error_loss)
             print(mean_square_log_error_loss, pd_loss)
