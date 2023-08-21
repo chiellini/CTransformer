@@ -1,0 +1,23 @@
+#!/bin/sh
+#SBATCH --job-name=4_DMFNet_TRAIN_ENHANCEMENT
+
+#SBATCH --mail-type=BEGIN,END,FAIL,ALL
+#SBATCH --mail-user=chiellini.lee@gmail.com
+#SBATCH --nodes=1
+#SBATCH --ntasks=1
+#SBATCH --cpus-per-task=2
+#SBATCH --ntasks-per-node=2
+#SBATCH --gpus-per-node=2
+
+#python 1_train_segmentation.py --cfg 1_DMFNet_TRAIN
+
+python 2_validate_segmentation.py --cfg 2_DMFNet_VALIDATE.yaml
+
+
+#python 4_train_enhancement_topologically.py --cfg 4_DMFNet_Enhance_Membrane_TRAIN
+
+
+
+
+
+
