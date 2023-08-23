@@ -7,7 +7,8 @@ import argparse
 import os
 import random
 import logging
-import setproctitle
+import multiprocessing as mp
+from tqdm import tqdm
 
 # # visualization
 # from torchviz import make_dot, make_dot_from_trace
@@ -18,15 +19,15 @@ import torch.optim
 import torch.backends.cudnn as cudnn
 from torch.utils.data import DataLoader
 import torch.nn
-from torchmetrics.functional import jaccard_index
-from torchmetrics.functional.classification import multiclass_f1_score
+
 # ------------------import user's package-------------
 import para_config.parser as parser_pack
 from segmentation_utils.instance_segmentation import validate_test_evaluate_membrane2cell
 from train_utils.show_train import Visualizer
 import networks
 
-from train_utils.validation_during_training import validate_segmentation_in_training
+from train_utils.validation_during_training import validate_memb_seg_assembly, validate_cell_seg_assembly
+from utils.data_io import nib_load
 
 cudnn.benchmark = True  # let auto-tuner find the most efficient network (used in fixed network.)
 
@@ -34,7 +35,7 @@ cudnn.benchmark = True  # let auto-tuner find the most efficient network (used i
 this_parameters = argparse.ArgumentParser()
 this_parameters.add_argument('-cfg', '--cfg', default='MEMBRANE_VALIDATE', required=True, type=str,
                              help='Your detailed configuration of the network')
-this_parameters.add_argument('-gpu', '--gpu', default=[0,1], type=str,
+this_parameters.add_argument('-gpu', '--gpu', default=[0, 1], type=str,
                              help='support one GPU & multiple GPUs.')
 this_parameters.add_argument('--show_image_freq', default=20, type=int, help="frequency of showing MembAndNuc")
 this_parameters.add_argument('--show_loss_freq', default=5, type=int, help="frequency of showing loss")
@@ -67,11 +68,16 @@ def main():
     # =====================================================
     #  construct network and resume network for validation
     # =====================================================
-    if integrated_args.get('get_memb',False) and integrated_args.get('get_cell',False):
+    if integrated_args.get('get_memb', False) and integrated_args.get('get_cell', False):
         best_memb_mse = None
         best_memb_nll = None
         best_memb_ce = None
         best_membrane_saved_model = None
+
+        best_cell_dice = None
+        best_cell_jaccard = None
+        best_cell_hd95 = None
+        best_cell_saved_model = None
 
         trained_model_path_list = glob.glob(os.path.join(integrated_args.validating_restore_path, '*.pth'))
         trained_model_path_list.sort()
@@ -109,62 +115,124 @@ def main():
             logging.info(msg)
 
             # todo : calculate the iou for binary segmentation and dice score for cell instance segmentation
-            memb_mse, memb_nll, memb_ce = validate_segmentation_in_training(this_network, device, integrated_args,
-                                                                            best_memb_mse)
+            memb_mse, memb_nll, memb_ce, detail_error_dict = validate_memb_seg_assembly(this_network, device,
+                                                                                        integrated_args)
+            logging_str = '\n' + '======>' + os.path.basename(absolute_model_path) + ', the detail losses:'
+            logging.info(logging_str)
+            logging.info(str(detail_error_dict))
             if best_membrane_saved_model is None:
-                logging.info('best saved (membrane segmentation) model is {}'.format(str(absolute_model_path)))
                 logging.info(
-                    'this (membrane segmentation) loss: {}, {}, {}'.format(str(memb_mse), str(memb_nll), str(memb_ce)))
+                    'best mselog (membrane segmentation) model is {}'.format(os.path.basename(absolute_model_path)))
+                logging.info(
+                    'this (membrane segmentation) mselog, psnr, ce: {}, {}, {}'.format(str(memb_mse), str(memb_nll),
+                                                                                       str(memb_ce)))
                 best_membrane_saved_model = absolute_model_path
                 best_memb_mse = memb_mse
                 best_memb_nll = memb_nll
                 best_memb_ce = memb_ce
             else:
-                logging.info('currently (membrane segmentation) best loss:  {}, {}, {}'.format(str(best_memb_mse),
-                                                                                               str(best_memb_nll),
-                                                                                               str(best_memb_ce)))
+                logging.info('currently (membrane segmentation) best mselog:  {}, {}, {}'.format(str(best_memb_mse),
+                                                                                                 str(best_memb_nll),
+                                                                                                 str(best_memb_ce)))
                 logging.info(
-                    'this (membrane segmentation) loss: {}, {}, {}'.format(str(memb_mse), str(memb_nll), str(memb_ce)))
+                    'this (membrane segmentation) mselog, psnr, ce: {}, {}, {}'.format(str(memb_mse), str(memb_nll),
+                                                                                       str(memb_ce)))
                 if memb_mse < best_memb_mse:
                     logging.info(
-                        'best saved model (membrane segmentation) changed from {} to {}'.format(
+                        'best mselog model (membrane segmentation) changed from {} to {}'.format(
                             str(best_membrane_saved_model),
-                            str(absolute_model_path)))
+                            str(os.path.basename(absolute_model_path))))
                     best_membrane_saved_model = absolute_model_path
                     best_memb_mse = memb_mse
                     best_memb_nll = memb_nll
                     best_memb_ce = memb_ce
+                else:
+                    logging.info(
+                        'best saved model (membrane segmentation) still kept as{}'.format(
+                            str(best_membrane_saved_model)))
 
             # ====================================================================================================
-            # read the cell membrane segmentation in segMemb folder and process them to cell object segmentation
+            # read the cell membrane segmentatidata validationingon in segMemb folder and process them to cell object segmentation
             # ====================================================================================================
+            # use multiple process
+            # generate the seg cell with the segmented membrane from this model
             validate_test_evaluate_membrane2cell(integrated_args)
             # validate the seg cells from THIS model's seg membrane volume !
             saving_segCell_path = os.path.join('./OutputData', integrated_args.net + '_validating', 'SegCell')
             segCell_file_paths = glob.glob(saving_segCell_path)
 
-            # todo: need to adjust the ground truth following the nucleus label distribution
+            evaluation_configs = []
+            seg_cell_error_dict = {}
 
-            # todo : evualte it and log the results
-            # todo : calculate the F1 (average), Hausdorff distance (weighted), Jaccard (weighted)
-
-            Jaccard_index_list = []
-            F1_score_list=[]
-            Hausdorff_distance_list=[]
             for segCell_file_path in segCell_file_paths:
-                embryo_name, tp = os.path.basename(segCell_file_path).split('_')[:2]
+                embryo_name, time_point = os.path.basename(segCell_file_path).split('_')[:3]
 
-                prediction_segCell_volume = nibabel.load(segCell_file_path).get_fdata()
-                gt_segCell_volume = nibabel.load(os.path.join(integrated_args.valid_data_dir, 'SegCell',
-                                                              embryo_name + '_' + tp + '_segCell.nii.gz')).get_fdata()
+                config_tmp = {}
+                config_tmp["embryo_name"] = embryo_name
+                config_tmp['time_point'] = time_point
+                config_tmp['error_saving_dict'] = seg_cell_error_dict
+                config_tmp['path_pred_seg_cell'] = segCell_file_path
+                config_tmp['path_gt_seg_cell'] = os.path.join(integrated_args.valid_data_dir, "SegCell",
+                                                              embryo_name + '_' + time_point + "_segCell.nii.gz")
 
-                cell_number_this = len(np.unique(gt_segCell_volume))
-                Jaccard_index_list.append(
-                    int(tp) * jaccard_index(prediction_segCell_volume, gt_segCell_volume, task="multiclass",
-                                            num_classes=cell_number_this, average='weighted'))
-                F1_score_list.append(int(tp)*multiclass_f1_score(prediction_segCell_volume,gt_segCell_volume,
-                                            num_classes=cell_number_this))
-    elif integrated_args.get('get_cell',False):
+                evaluation_configs.append(config_tmp)
+            print('evaluating segmented cells',evaluation_configs)
+            mpPool = mp.Pool(min(len(evaluation_configs), mp.cpu_count() - 10))
+            for idx, _ in enumerate(
+                    tqdm(mpPool.imap_unordered(validate_cell_seg_assembly, evaluation_configs),
+                         total=len(evaluation_configs), desc="evaluating seg cell performance")):
+                pass
+
+            cell_dice_list = []
+            cell_jaccard_list = []
+            cell_hd95_list = []
+            for embryo_name_tp, error_list in seg_cell_error_dict.items():
+                segNuc_file = os.path.join(integrated_args.valid_data_dir, "SegNuc", embryo_name_tp + "_segNuc.nii.gz")
+                nucleus_number_cell = len(np.unique(nib_load(segNuc_file))) - 1
+                cell_dice_list.append(error_list[0] * nucleus_number_cell)
+                cell_jaccard_list.append(error_list[1] * nucleus_number_cell)
+                cell_hd95_list.append(error_list[2] * nucleus_number_cell)
+            cell_dice = sum(cell_dice_list) / len(evaluation_configs)
+            cell_jaccard = sum(cell_jaccard_list) / len(evaluation_configs)
+            cell_hd95 = sum(cell_hd95_list) / len(evaluation_configs)
+
+            if best_cell_saved_model is None:
+                logging.info(
+                    'best dice (cell instance segmentation) model is {}'.format(validating_model_path))
+                logging.info(
+                    'this (cell instance segmentation) dice, jaccard, hd95: {}, {}, {}'.format(str(cell_dice),
+                                                                                               str(cell_jaccard),
+                                                                                               str(cell_hd95)))
+                best_cell_saved_model = validating_model_path
+                best_cell_dice = cell_dice
+                best_cell_jaccard = cell_jaccard
+                best_cell_hd95 = cell_hd95
+            else:
+                logging.info(
+                    'currently (cell instance segmentation) best dice mode:  {}, {}, {}'.format(str(best_cell_dice),
+                                                                                                str(best_cell_jaccard),
+                                                                                                str(best_cell_hd95)))
+                logging.info(
+                    'this (cell instance segmentation) dice, jaccard, hd95: {}, {}, {}'.format(str(cell_dice),
+                                                                                               str(cell_jaccard),
+                                                                                               str(cell_hd95)))
+                if cell_dice < best_cell_dice:
+                    logging.info(
+                        'best dice model (cell instance segmentation) changed from {} to {}'.format(
+                            str(best_cell_saved_model),
+                            str(validating_model_path)))
+                    best_cell_saved_model = validating_model_path
+                    best_cell_dice = cell_dice
+                    best_cell_jaccard = cell_jaccard
+                    best_cell_hd95 = cell_hd95
+                else:
+                    logging.info('best dice model (cell instance segmentation) still kept as{}'.format(
+                        str(best_cell_saved_model)))
+
+
+
+
+    elif integrated_args.get('get_cell', False):
         validate_test_evaluate_membrane2cell(integrated_args)
     else:
         print('DO NOTHING THIS STEP')

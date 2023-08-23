@@ -1,14 +1,22 @@
 import glob
 import os
 
+import numpy as np
+import time
+
 from data_utils import datasets
 from torch.utils.data import DataLoader
 import torch
 
+import seg_metrics.seg_metrics as sg
+import SimpleITK as sitk
+
 from segmentation_utils.prediction import validating_seg_memb
+from utils.data_io import nib_load
+from utils.seg_cell_utils import remap_seg_cell_to_gt
 
 
-def validate_segmentation_in_training(this_model, gpu_device, integrated_args, best_memb_mse):
+def validate_memb_seg_assembly(this_model, gpu_device, integrated_args):
     # =============================================================
     #  generating seg memb niigz files
     # =============================================================
@@ -26,23 +34,59 @@ def validate_segmentation_in_training(this_model, gpu_device, integrated_args, b
     print('data validationing ', validation_dataset.get_embryo_names(), len(validation_dataset))
 
     #  Prepare (or clear) in order to update all files
-    saving_prediction_path = os.path.join('./OutputData', integrated_args.net + '_validating','SegMemb')
+    saving_prediction_path = os.path.join('./OutputData', integrated_args.net + '_validating', 'SegMemb')
     if not os.path.exists(saving_prediction_path):
-        os.makedirs(saving_prediction_path,exist_ok=True)
+        os.makedirs(saving_prediction_path, exist_ok=True)
 
     # the file will save in the segMemb folder
     with torch.no_grad():
-        mean_square_error_loss_avg,nll_error_loss_avg,cross_entropy_error_loss_avg=validating_seg_memb(
+        mean_square_error_loss_avg, nll_error_loss_avg, cross_entropy_error_loss_avg, detail_error_dict = validating_seg_memb(
             validation_dataloader=validation_loader,  # dataset loader
             model=this_model,  # model
             gpu_device=gpu_device,
             savepath=saving_prediction_path,  # output folder
-            embryo_names=validation_dataset.get_embryo_names()
+            embryo_names=validation_dataset.get_embryo_names(),
+            validation_dataset_root=integrated_args.valid_data_dir
             # snapsot=visualizer,  # whether keep snap
         )
     # =====================================================================================================
 
-
-    return mean_square_error_loss_avg, nll_error_loss_avg, cross_entropy_error_loss_avg
+    return mean_square_error_loss_avg, nll_error_loss_avg, cross_entropy_error_loss_avg, detail_error_dict
 
     # return 0,0,0
+
+
+def validate_cell_seg_assembly(this_arg):
+    embryo_name = this_arg["embryo_name"]
+    time_point = this_arg['time_point']
+    seg_cell_error_dict = this_arg['error_saving_dict']
+    segCell_pred_file_path = this_arg['path_pred_seg_cell']
+    segCell_gt_file_path = this_arg['path_gt_seg_cell']
+
+    t0 = time.time()
+    # remap the prediction to gt first
+    remap_seg_cell_to_gt(segCell_pred_file_path, segCell_gt_file_path)
+
+    # use torch metrics for gpu out put in membrane, but cpu here
+
+    # Read images and convert it to numpy array.
+    gdth_img = sitk.ReadImage(segCell_gt_file_path)
+    gdth_np = sitk.GetArrayFromImage(gdth_img)
+
+    pred_img = sitk.ReadImage(segCell_pred_file_path)
+    pred_np = sitk.GetArrayFromImage(pred_img)  # note: image shape order: (z,y,x)
+
+    spacing = np.array(list(reversed(pred_img.GetSpacing())))  # note: after reverseing,  spacing order =(z,y,x)
+    print("Start calculating ...")  # It will cost about 40 seconds
+    labels = list(np.unique(pred_np))[1:]
+    # csv_file = 'metrics.csv'  # or None if do not want to save metrics to csv file
+    metrics = sg.write_metrics(labels=labels,  # exclude background if needed
+                               gdth_img=gdth_np,
+                               pred_img=pred_np,
+                               # csv_file=csv_file,  # save results to the csv_file
+                               spacing=spacing,  # assign spacing
+                               metrics=['dice', 'jaccard', 'hd95'])
+    t1 = time.time()
+    print(f"It cost {t1 - t0:.2f} seconds to remap pred and compare.", embryo_name, time_point)
+    seg_cell_error_dict[embryo_name + '_' + time_point] = [np.mean(metrics['dice']),
+                                                           np.mean(metrics['jaccard'], np.mean(metrics['hd95']))]

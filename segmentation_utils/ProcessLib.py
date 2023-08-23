@@ -42,8 +42,10 @@ def instance_segmentation_watershed(para):
         # print('reading seg membrane ', file_path, 'seg nucleus file', segNuc_file)
 
         marker_volume = nib_load(segNuc_file)
+        # nucleus_number_cell=len(np.unique(marker_volume))-1
         # print(np.unique(marker_volume))
         # marker_volume[memb_edt > 250] = 0  # delete died cells
+        # todo : check the seed to ball in 3D, now is a cube
         marker_volume = ndimage.morphology.grey_dilation(marker_volume, structure=np.ones((7, 7, 7))) - 1
 
         # add background seeds
@@ -57,6 +59,7 @@ def instance_segmentation_watershed(para):
 
         memb_edt = nib_load(file_path)  # * egg_shell
         # max_edt_tem=np.max(memb_edt)
+        # add a embryo edd for the all embryo membrane
         embryo_egg_edge=embryo_egg_edge_generation(memb_edt)
         edge_intensity_should_be=max(np.mean(memb_edt[embryo_egg_edge]),np.median(memb_edt[embryo_egg_edge]))
         memb_edt[embryo_egg_edge]=edge_intensity_should_be

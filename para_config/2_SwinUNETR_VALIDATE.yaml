@@ -17,7 +17,7 @@ net_params: # network parameters - import
 seed: 1024
 validating_restore_path: /home/cimda/zelinli/CellAtlas/ckpts/SwinUNETR/
 
-get_memb: False
+get_memb: True
 get_cell: True
 
 # ====================validation during training=======================
@@ -32,10 +32,6 @@ valid_transforms: # for validation
 
 
 # =============Necessary parameters for dataset and membrane2cell=========================
-is_input_nuc_channel: True
-#is_input_pixel_to_nuc_dis: False
-# beside cshaper, cmap, cellatlas, no edt in other method,
-# if edt args is None, there is no edt (binary segmentaiton)
-#nuc_edt_threshold: 9
-mem_edt_threshold: 9 # 15 is from jf, I think it is good before 200-cell stage, maybe try 31
 is_nuc_labelled: True
+is_input_nuc_channel: True
+mem_edt_threshold: 9 # 15 is from jf, I think it is good before 200-cell stage, maybe try 31 Euclidean distance transform

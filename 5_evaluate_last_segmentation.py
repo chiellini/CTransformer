@@ -29,7 +29,7 @@ from data_utils.sampler import CycleSampler
 from data_utils.data_util_func import init_fn
 # from train_utils.loss_func import calTopoLoss
 from train_utils.criterions import mse_loss, generalized_dice_loss
-from train_utils.validation_during_training import validate_segmentation_in_training
+from train_utils.validation_during_training import validate_memb_seg_assembly
 
 cudnn.benchmark = True  # let auto-tuner find the most efficient network (used in fixed network.)
 
@@ -111,7 +111,7 @@ def main():
             logging.info(msg)
 
             # todo : calculate the iou for binary segmentation and dice score for cell instance segmentation
-            memb_mse, memb_nll, memb_ce = validate_segmentation_in_training(this_network, device, integrated_args, best_memb_mse)
+            memb_mse, memb_nll, memb_ce = validate_memb_seg_assembly(this_network, device, integrated_args, best_memb_mse)
             if best_saved_model is None:
                 logging.info('best saved model is {}'.format(str(absolute_model_path)))
                 logging.info('this loss: {}, {}, {}'.format(str(memb_mse), str(memb_nll), str(memb_ce)))

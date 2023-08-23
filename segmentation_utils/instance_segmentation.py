@@ -46,7 +46,7 @@ def validate_test_evaluate_membrane2cell(args):
         parameters.append([saving_segCell_path, file_name, embryo_egg_edge, args])
 
         # segment_membrane([embryo_name, file_name, embryo_mask])
-    mp_cpu_num = int(mp.cpu_count() / 2)
+    mp_cpu_num = min(len(parameters),int(mp.cpu_count() / 2))
     print('all cpu process is ', mp.cpu_count(), 'we created ', mp_cpu_num)
     mpPool = mp.Pool(mp_cpu_num)
     for _ in tqdm(mpPool.imap_unordered(instance_segmentation_watershed, parameters), total=len(parameters),

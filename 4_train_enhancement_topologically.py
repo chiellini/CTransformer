@@ -28,7 +28,7 @@ from data_utils.data_util_func import init_fn
 # from train_utils.loss_func import calTopoLoss
 from train_utils.criterions import mse_loss, generalized_dice_loss, torch_mse_log_loss
 from train_utils.topological_func import multiple_process_calculate_wassertein_distance
-from train_utils.validation_during_training import validate_segmentation_in_training
+from train_utils.validation_during_training import validate_memb_seg_assembly
 
 cudnn.benchmark = True  # let auto-tuner find the most efficient network (used in fixed network.)
 

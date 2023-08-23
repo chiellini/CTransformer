@@ -14,7 +14,7 @@ from torchmetrics.functional import dice, mean_squared_log_error
 from torchmetrics.functional.image import peak_signal_noise_ratio
 #  import user defined library
 from .ProcessLib import delete_isolate_labels
-from utils.data_io import nib_save
+from utils.data_io import nib_save, nib_load
 from train_utils.criterions import vnet_softmax_dice_score
 
 
@@ -167,12 +167,13 @@ def testing_seg_memb(validation_dataloader, model, gpu_device, savepath, embryo_
         # ===================================================================
 
 
-def validating_seg_memb(validation_dataloader, model, gpu_device, savepath, embryo_names):
+def validating_seg_memb(validation_dataloader, model, gpu_device, savepath, embryo_names,validation_dataset_root):
     model.eval()
     runtimes = []
     mean_square_error_list = []
     psnr_list = []
     vnet_dice_score_list = []
+    detail_error_dict={}
     for i, data in enumerate(tqdm(validation_dataloader, desc="Getting cell membrane prediction:")):
         # print('validating dataloader transformed data shape',data[0].shape)
         # x_raw_image, seg_edt_memb,raw_shape
@@ -194,6 +195,7 @@ def validating_seg_memb(validation_dataloader, model, gpu_device, savepath, embr
 
         #  binary prediction
         pred_memb = pred_memb[0, 0, :, :, :]
+        #
         pred_memb_resized = pred_memb.cpu().numpy().transpose([1, 2, 0])
         pred_memb_resized = resize(pred_memb_resized.astype(float), raw_image_shape, mode='constant', cval=0, order=0,
                                    anti_aliasing=False)
@@ -209,30 +211,39 @@ def validating_seg_memb(validation_dataloader, model, gpu_device, savepath, embr
         # ========================================================================================
 
         # =========comparing the segmented cell membrane with the gt cell membrane labels===========
-        embryo_name, tp = embryo_names[i].split('_')[:2]
+        embryo_name, time_point = embryo_names[i].split('_')[:2]
+
+        # get the cell number
+        segNuc_file = os.path.join(validation_dataset_root, "SegNuc", embryo_name+'_'+time_point + "_segNuc.nii.gz")
+        nucleus_number_cell = len(np.unique(nib_load(segNuc_file)))-1
+
+        # start evaluate the pred and gt
         gt_memb = gt_memb[0, 0, :, :, :]
         # print(pred_memb.shape,gt_memb.shape,torch.unique(pred_memb),torch.unique(gt_memb))
         mean_square_error_loss = mean_squared_log_error(pred_memb, gt_memb)
-        mean_square_error_list.append(mean_square_error_loss * int(tp))
+        mean_square_error_list.append(mean_square_error_loss * nucleus_number_cell)
 
         psnr_ = peak_signal_noise_ratio(pred_memb, gt_memb)
-        psnr_list.append(psnr_ * int(tp))  # bigger is better
+        psnr_list.append(psnr_ * nucleus_number_cell)  # bigger is better
 
         vnet_softmax_dice_score_loss = vnet_softmax_dice_score(pred_memb, gt_memb)
-        vnet_dice_score_list.append(vnet_softmax_dice_score_loss * int(tp))  # less is better
+        vnet_dice_score_list.append(vnet_softmax_dice_score_loss * nucleus_number_cell)  # less is better
 
         # ==========================================================================
-        save_path = os.path.join(savepath, embryo_name + '_' + tp + "_segMemb.nii.gz")
-        nib_save((pred_memb_resized * 256).astype(np.uint8), save_path)
+        save_path = os.path.join(savepath, embryo_name + '_' + time_point + "_segMemb.nii.gz")
+        nib_save((pred_memb_resized * 256).astype(np.int16), save_path)
         # ====================================================================
 
+        detail_error_dict[embryo_name+'_'+str(time_point).zfill(3)]=[mean_square_error_loss,psnr_,vnet_softmax_dice_score_loss]
+
+    # todo: output csv/excel
     mean_square_error_valid = sum(mean_square_error_list) / len(mean_square_error_list)
     psnr_valid = sum(psnr_list) / len(psnr_list)
     vnet_dice_score_valid = sum(vnet_dice_score_list) / len(vnet_dice_score_list)
 
     model.train()
 
-    return mean_square_error_valid, psnr_valid, vnet_dice_score_valid
+    return mean_square_error_valid, psnr_valid, vnet_dice_score_valid,detail_error_dict
 
     # validation_seg_memb_file_paths=glob.glob(os.path.join(saving_prediction_path,'*segMemb.nii.gz'))
     # todo : calculate the tological loss
