@@ -26,8 +26,6 @@ from data_utils import datasets
 from data_utils.sampler import CycleSampler
 from data_utils.data_util_func import init_fn
 # from train_utils.loss_func import calTopoLoss
-from train_utils.criterions import mse_loss, generalized_dice_loss
-from train_utils.validation_during_training import validate_memb_seg_assembly
 
 cudnn.benchmark = True  # let auto-tuner find the most efficient network (used in fixed network.)
 

@@ -18,24 +18,16 @@ criterion: torch_mse_log_loss
 #  weight_type: square
 dataset_name: NiigzTrainDataset
 seed: 1024
-batch_size: 2
+batch_size: 4
 
 restore: /home/cimda/zelinli/CellAtlas/ckpts/SwinUNETR/model_epoch_400.pth
 num_epochs: 5000
 
 show_image_freq: 10
 show_loss_freq: 10
-
+is_connect_visdom: False
 # ====================validation during training=======================
-valid_data_dir: ./DataSource/TrainingandEvaluation/evaluation
 valid_save_freq: 100     # validation and save tmp model should be the same
-valid_dataset_name: NiigzValidateDataset
-valid_transforms: # for validation
-  Compose([
-    Resize((256, 352, 224)),
-    NumpyType((np.float32, np.float32, np.float32, np.float32))
-    ])
-
 
 # ====================================================================
 
@@ -45,7 +37,7 @@ opt_params:
   lr: 5e-3
   weight_decay: 1e-5
   amsgrad: true
-workers: 4 # process to load training data
+workers: 8 # process to load training data
 
 train_transforms: # for training
   # Contour 9 and 15 is from jf, I think it is good before 200-cell stage, maybe try 31
