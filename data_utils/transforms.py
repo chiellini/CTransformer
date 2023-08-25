@@ -163,8 +163,12 @@ class CenterCrop(Base):
 
 class RandCrop(CenterCrop):
     def sample(self, *shape):
+        # print(start,shape,self.target_size)
+
         start = [random.randint(0, rs - ts) for rs, ts in zip(shape, self.target_size)]
+        # print(start,shape,self.target_size)
         self.buffer = [slice(st, st + ts) for st, ts in zip(start, self.target_size)]
+        # print(self.buffer)
         return self.target_size
 
     def __str__(self):
@@ -295,9 +299,9 @@ class Resize(Base):
 
     def tf(self, image, image_name,k=0):
         if k == 0:
-            resized_stack = resize(image, self.target_size, mode='constant', cval=0, order=1, anti_aliasing=False)
+            resized_stack = resize(image, self.target_size, mode='constant', cval=0, order=1, anti_aliasing=True)
         else:
-            resized_stack = resize(image, self.target_size, mode='constant', cval=0, order=0, anti_aliasing=False)
+            resized_stack = resize(image, self.target_size, mode='constant', cval=0, order=0, anti_aliasing=True)
         return resized_stack
 
 

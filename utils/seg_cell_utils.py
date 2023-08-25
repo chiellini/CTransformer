@@ -10,7 +10,7 @@ def remap_seg_cell_to_gt(segCell_pred_file_path,segCell_gt_file_path):
     gt_volume = nib_load(segCell_gt_file_path)
 
     pred2target = pair_labels(pred_volume, gt_volume)
-    print('prediction seg to ground truth pair list ', pred2target)
+    # print('prediction seg to ground truth pair list ', pred2target)
 
     target_max = gt_volume.max()
     pred_id_list = list(np.unique(pred_volume))[1:]
@@ -43,7 +43,7 @@ def remap_seg_cell_to_gt(segCell_pred_file_path,segCell_gt_file_path):
             target_max += 1
             reassigned_pred_volume[pred_volume == left_label] = target_max
             # this_mapping_dict[int(target_max)] = int(left_label)
-    nib_save(reassigned_pred_volume.astype(np.int16),segCell_gt_file_path)
+    nib_save(reassigned_pred_volume.astype(np.int16),segCell_pred_file_path)
     # with open(pred_file_path.replace(".nii.gz", ".txt"), 'w') as f:
     #     f.write(json.dumps(this_mapping_dict))
     # save_file = pred_file_path.replace(".nii.gz", "_uni.nii.gz")
@@ -114,12 +114,12 @@ def pair_labels(pred, target):
 
     return pred2target_dict
 
-
-def relabel_instance(inst):
-    out_inst = inst.copy()
-    labels = sorted(np.unique(out_inst).tolist())
-    # labels.remove(0)
-    for idx, label in enumerate(labels):
-        out_inst[out_inst == label] = idx
-
-    return out_inst
+#
+# def relabel_instance(inst):
+#     out_inst = inst.copy()
+#     labels = sorted(np.unique(out_inst).tolist())
+#     # labels.remove(0)
+#     for idx, label in enumerate(labels):
+#         out_inst[out_inst == label] = idx
+#
+#     return out_inst

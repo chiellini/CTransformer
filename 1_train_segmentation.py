@@ -97,7 +97,7 @@ def main():
     # =====================================================
     #  resume network
     # =====================================================
-    if integrated_args.path_resume is not None:
+    if integrated_args.get('path_resume',False):
         logging.info(integrated_args.path_resume)
         if os.path.isfile(integrated_args.path_resume):
             logging.info("==>Loading checking point {}".format(integrated_args.path_resume))
@@ -107,7 +107,7 @@ def main():
             this_optimizer.load_state_dict(checkpoint["optim_dict"])
             msg = "==>Finish loading checkpoint {}".format(integrated_args.path_resume)
         else:
-            msg = "==>!!! Cannot find checkpoint at {}".format(integrated_args.path_resume)
+            msg = "==>!!! No checkpoint at {}".format(integrated_args.path_resume)
     else:
         msg = "-" * 20 + "New training" + "-" * 20
     logging.info(msg)

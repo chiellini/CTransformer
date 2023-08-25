@@ -8,6 +8,7 @@ import os
 import random
 import logging
 import multiprocessing as mp
+# from multiprocessing import Process, Manager, Pool
 from tqdm import tqdm
 
 # # visualization
@@ -82,10 +83,14 @@ def main():
         trained_model_path_list = glob.glob(os.path.join(integrated_args.validating_restore_path, '*.pth'))
         trained_model_path_list.sort()
         logging.info(trained_model_path_list)
+        # ====================================================================================================
+        # go through the tranined model to select a best model for membrane and cell object segmentation
+        # ====================================================================================================
         for validating_model_path in trained_model_path_list:
-            # ====================================================================================================
-            # go through the tranined model to select a best model for membrane and cell object segmentation
-            # ====================================================================================================
+            # ======================================
+            # load a trained network
+            # ================================
+
             Network = getattr(networks, integrated_args.net)
             this_model = Network(**integrated_args.net_params)
             if torch.cuda.device_count() > 1 and len(integrated_args.gpu) > 1:
@@ -100,7 +105,6 @@ def main():
                 print("Using only one GPU")
                 device = torch.device("cuda:" + str(integrated_args.gpu[0]) if torch.cuda.is_available() else "cpu")
                 this_network = this_model.to(device)
-            # ================load a trained network================================
             # ===================================
             # load the trained model
             # ===================================
@@ -157,44 +161,62 @@ def main():
             # use multiple process
             # generate the seg cell with the segmented membrane from this model
             validate_test_evaluate_membrane2cell(integrated_args)
+
+            # ========================================================================================
             # validate the seg cells from THIS model's seg membrane volume !
+            # ========================================================================================
             saving_segCell_path = os.path.join('./OutputData', integrated_args.net + '_validating', 'SegCell')
-            segCell_file_paths = glob.glob(saving_segCell_path)
+            segCell_file_paths = glob.glob(os.path.join(saving_segCell_path,'*segCell.nii.gz'))
 
             evaluation_configs = []
-            seg_cell_error_dict = {}
 
+            mpPool = mp.Pool(processes=min(len(segCell_file_paths), mp.cpu_count() - 10))
+            # mpPool = mp.Pool(processes=3)
+
+            print(mpPool)
+
+            # with mp.Manager() as this_manager:
+            this_manager=mp.Manager()
+            seg_cell_error_list=this_manager.list()
+            # seg_cell_error_dict = this_manager.dict()
+            this_lock=this_manager.Lock()
             for segCell_file_path in segCell_file_paths:
-                embryo_name, time_point = os.path.basename(segCell_file_path).split('_')[:3]
+                # print(segCell_file_path)
+                embryo_name, time_point = os.path.basename(segCell_file_path).split('_')[:2]
 
                 config_tmp = {}
+                config_tmp['error_saving_list'] = seg_cell_error_list
+                config_tmp['process_lock'] = this_lock
+
                 config_tmp["embryo_name"] = embryo_name
                 config_tmp['time_point'] = time_point
-                config_tmp['error_saving_dict'] = seg_cell_error_dict
                 config_tmp['path_pred_seg_cell'] = segCell_file_path
                 config_tmp['path_gt_seg_cell'] = os.path.join(integrated_args.valid_data_dir, "SegCell",
                                                               embryo_name + '_' + time_point + "_segCell.nii.gz")
 
                 evaluation_configs.append(config_tmp)
-            print('evaluating segmented cells',evaluation_configs)
-            mpPool = mp.Pool(min(len(evaluation_configs), mp.cpu_count() - 10))
-            for idx, _ in enumerate(
-                    tqdm(mpPool.imap_unordered(validate_cell_seg_assembly, evaluation_configs),
-                         total=len(evaluation_configs), desc="evaluating seg cell performance")):
-                pass
+                # print('evaluating segmented cells',evaluation_configs)
+                #     mpPool.apply(validate_cell_seg_assembly,args=(this_lock,seg_cell_error_dict,config_tmp,))
+            # mpPool.close()
+            # mpPool.join()
 
+            # print(evaluation_configs)
+            # mpPool = this_manager.Pool(min(len(evaluation_configs), mp.cpu_count() - 10))
+            for idx, _ in enumerate(mpPool.imap(validate_cell_seg_assembly, evaluation_configs)):
+                pass
+            print(seg_cell_error_list)
             cell_dice_list = []
             cell_jaccard_list = []
             cell_hd95_list = []
-            for embryo_name_tp, error_list in seg_cell_error_dict.items():
+            for [embryo_name_tp,err1,err2,err3] in seg_cell_error_list:
                 segNuc_file = os.path.join(integrated_args.valid_data_dir, "SegNuc", embryo_name_tp + "_segNuc.nii.gz")
                 nucleus_number_cell = len(np.unique(nib_load(segNuc_file))) - 1
-                cell_dice_list.append(error_list[0] * nucleus_number_cell)
-                cell_jaccard_list.append(error_list[1] * nucleus_number_cell)
-                cell_hd95_list.append(error_list[2] * nucleus_number_cell)
-            cell_dice = sum(cell_dice_list) / len(evaluation_configs)
-            cell_jaccard = sum(cell_jaccard_list) / len(evaluation_configs)
-            cell_hd95 = sum(cell_hd95_list) / len(evaluation_configs)
+                cell_dice_list.append(err1 * nucleus_number_cell)
+                cell_jaccard_list.append(err2 * nucleus_number_cell)
+                cell_hd95_list.append(err3 * nucleus_number_cell)
+            cell_dice = sum(cell_dice_list) / len(seg_cell_error_list)
+            cell_jaccard = sum(cell_jaccard_list) / len(seg_cell_error_list)
+            cell_hd95 = sum(cell_hd95_list) / len(seg_cell_error_list)
 
             if best_cell_saved_model is None:
                 logging.info(

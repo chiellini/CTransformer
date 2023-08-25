@@ -16,7 +16,7 @@ dataset_name: NiigzTrainDataset
 seed: 1024
 batch_size: 8
 
-restore: /home/cimda/zelinli/CellAtlas/ckpts/VNet/model_epoch_1998.pth
+path_resume: /home/cimda/zelinli/CellAtlas/ckpts/VNet/model_epoch_1998.pth
 num_epochs: 5000
 
 show_image_freq: 10
@@ -41,8 +41,7 @@ is_input_nuc_channel: True
 # if edt args is None, there is no edt (binary segmentaiton)
 #nuc_edt_threshold: 9
 mem_edt_threshold: 9 # 15 is from jf, I think it is good before 200-cell stage, maybe try 31
-train_transforms: # for training
-  # Contour 9 and 15 is from jf, I think it is good before 200-cell stage, maybe try 31
+train_transforms:
   Compose([
     RandCrop((128,128,128)),
     RandomIntensityChange([0.1, 0.1]),
