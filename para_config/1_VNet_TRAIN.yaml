@@ -14,16 +14,18 @@ criterion: torch_mse_log_loss
 #  weight_type: square
 dataset_name: NiigzTrainDataset
 seed: 1024
-batch_size: 8
+batch_size: 2
 
 path_resume: /home/cimda/zelinli/CellAtlas/ckpts/VNet/model_epoch_1998.pth
 num_epochs: 5000
 
 show_image_freq: 10
 show_loss_freq: 10
+is_connect_visdom: False
 
 # ====================validation during training=======================
 valid_data_dir: ./DataSource/TrainingandEvaluation/evaluation
+valid_save_freq: 100     # validation and save tmp model should be the same
 
 # ====================================================================
 
