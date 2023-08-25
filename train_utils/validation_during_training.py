@@ -57,14 +57,22 @@ def validate_memb_seg_assembly(this_model, gpu_device, integrated_args):
 
 
 def validate_cell_seg_assembly(this_arg):
+    # print(this_arg)
+    seg_cell_error_list = this_arg['error_saving_list']
+    # seg_cell_error_list.append(1111)
+    # print(seg_cell_error_list)
+    this_lock=this_arg['process_lock']
+
     embryo_name = this_arg["embryo_name"]
     time_point = this_arg['time_point']
-    seg_cell_error_dict = this_arg['error_saving_dict']
     segCell_pred_file_path = this_arg['path_pred_seg_cell']
     segCell_gt_file_path = this_arg['path_gt_seg_cell']
+    # print('running ', embryo_name, time_point)
+
 
     t0 = time.time()
     # remap the prediction to gt first
+    # print("Start to remap and evaluate ", embryo_name, time_point)  # It will cost about 40 seconds
     remap_seg_cell_to_gt(segCell_pred_file_path, segCell_gt_file_path)
 
     # use torch metrics for gpu out put in membrane, but cpu here
@@ -77,7 +85,6 @@ def validate_cell_seg_assembly(this_arg):
     pred_np = sitk.GetArrayFromImage(pred_img)  # note: image shape order: (z,y,x)
 
     spacing = np.array(list(reversed(pred_img.GetSpacing())))  # note: after reverseing,  spacing order =(z,y,x)
-    print("Start calculating ...")  # It will cost about 40 seconds
     labels = list(np.unique(pred_np))[1:]
     # csv_file = 'metrics.csv'  # or None if do not want to save metrics to csv file
     metrics = sg.write_metrics(labels=labels,  # exclude background if needed
@@ -85,8 +92,15 @@ def validate_cell_seg_assembly(this_arg):
                                pred_img=pred_np,
                                # csv_file=csv_file,  # save results to the csv_file
                                spacing=spacing,  # assign spacing
+                               verbose=False,
                                metrics=['dice', 'jaccard', 'hd95'])
     t1 = time.time()
     print(f"It cost {t1 - t0:.2f} seconds to remap pred and compare.", embryo_name, time_point)
-    seg_cell_error_dict[embryo_name + '_' + time_point] = [np.mean(metrics['dice']),
-                                                           np.mean(metrics['jaccard'], np.mean(metrics['hd95']))]
+    # print(metrics)
+    this_lock.acquire()
+    seg_cell_error_list.append([embryo_name + '_' + time_point,np.mean(metrics[0]['dice']),
+                                                           np.mean(metrics[0]['jaccard']), np.mean(metrics[0]['hd95'])])
+    this_lock.release()
+    print(seg_cell_error_list)
+
+    # this_arg.reverse()

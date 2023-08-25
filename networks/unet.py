@@ -186,6 +186,7 @@ class UNet(nn.Module):
             return self._get_connection_block(down, up, subblock)
 
         self.model = _create_block(in_channels, out_channels, self.channels, self.strides, True)
+        self.out_edt = nn.Sigmoid()
 
     def _get_connection_block(self, down_path: nn.Module, up_path: nn.Module, subblock: nn.Module) -> nn.Module:
         """
@@ -301,7 +302,8 @@ class UNet(nn.Module):
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         x = self.model(x)
-        return x
+        edt_out=self.out_edt(x)
+        return edt_out
 
 
 Unet = UNet

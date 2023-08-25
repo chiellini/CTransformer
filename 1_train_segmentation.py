@@ -97,7 +97,7 @@ def main():
     # =====================================================
     #  resume network
     # =====================================================
-    if integrated_args.path_resume is not None:
+    if integrated_args.get('path_resume',False):
         logging.info(integrated_args.path_resume)
         if os.path.isfile(integrated_args.path_resume):
             logging.info("==>Loading checking point {}".format(integrated_args.path_resume))
@@ -107,7 +107,7 @@ def main():
             this_optimizer.load_state_dict(checkpoint["optim_dict"])
             msg = "==>Finish loading checkpoint {}".format(integrated_args.path_resume)
         else:
-            msg = "==>!!! Cannot find checkpoint at {}".format(integrated_args.path_resume)
+            msg = "==>!!! No checkpoint at {}".format(integrated_args.path_resume)
     else:
         msg = "-" * 20 + "New training" + "-" * 20
     logging.info(msg)
@@ -171,6 +171,7 @@ def main():
         # print('input of network raw data shape: ', raw_mem_nuc_transformed.shape, '<-> labelled data shape: ',
         #       labeled_mem_nuc_gt.shape)
         output_pred = this_network(raw_mem_nuc_transformed.to(device))
+        print(output_pred.shape,torch.unique(output_pred))
 
         # todo: rewrite the criterion method so that the loss function can be applied on multiple channel and batch
         # print(output_pred.shape)
@@ -187,7 +188,9 @@ def main():
             loss = this_criterion(output_pred, labeled_mem_nuc_gt, **integrated_args.criterion_kwargs)
             weight_for_loss=(labeled_mem_nuc_gt!=0).sum()/(labeled_mem_nuc_gt==0).sum()
             # print(loss,weight_for_loss)
+            # print(loss,weight_for_loss)
             loss=loss*weight_for_loss
+
         else:
             raise Exception("Sorry, criterion must be specified in the yaml file")
 
@@ -233,14 +236,14 @@ def main():
         logging.info("Iter {0:}, Epoch {1:.4f}, Loss {2:.7f}".format(i + 1, (
                     i + 1) / enum_batches, loss.item()))
 
-    # #  save the last model
-    # i = num_iters + integrated_args.start_iter
-    # file_name = os.path.join(path_cpkts, "model_last.pth")
-    # torch.save(dict(
-    #     iter=i,
-    #     state_dict=this_network.state_dict(),
-    #     optim_dict=this_optimizer.state_dict()
-    # ), file_name)
+    #  save the last model
+    i = num_iters + integrated_args.start_iter
+    file_name = os.path.join(path_cpkts, "model_last.pth")
+    torch.save(dict(
+        iter=i,
+        state_dict=this_network.state_dict(),
+        optim_dict=this_optimizer.state_dict()
+    ), file_name)
 
 
 def adjust_learning_rate(optimizer, epoch, MAX_EPOCHES, INIT_LR, power=0.9):  # find some training tricks
