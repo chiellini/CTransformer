@@ -54,7 +54,7 @@ print(integrated_args.path_resume)
 if integrated_args.show_image_freq > 0 or integrated_args.show_loss_freq > 0:
     visualizer = Visualizer(1)
 
-print("git远程修改 test1 by zhuzhen ")
+# print("git远程修改 test1 by zhuzhen ")
 
 def main():
     # =====================================================
@@ -174,7 +174,7 @@ def main():
         mean_square_log_error_loss = torch_mse_log_loss(output_pred, labeled_mem_nuc_gt)
         weight_for_loss = (raw_mem_nuc_transformed != 0).sum() / (raw_mem_nuc_transformed == 0).sum().to(device)
 
-        if integrated_args.is_loss_use_topo:
+        if integrated_args.get('is_loss_use_topo',False):
 
             pd_loss = 0.5*torch.mean(torch.from_numpy(np.array(
                 multiple_process_calculate_wassertein_distance(output_pred, gt_persistent_diagram_paths,integrated_args.batch_size)))).to(device)

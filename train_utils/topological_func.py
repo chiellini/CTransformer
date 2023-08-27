@@ -149,39 +149,41 @@ if __name__ == "__main__":
     import os
 
     # print(d)
-    SegMembFileList = glob.glob(
-        os.path.join(r'/home/cimda/zelinli/CellAtlas/DataSource/TrainingandEvaluation/training/SegMemb', '*.nii.gz'))
-    for niigz_this in SegMembFileList:
-        gt_data = nibabel.load(niigz_this).get_fdata()
-        background_edt = distance_transform_edt(gt_data == 0)  # calculate the distance from backgroud to labelmembrane
-        # print(np.unique(background_edt.astype(int), return_counts=True))
-        background_edt[background_edt > 9] = 9
-        norm_gt_edt = ((9 - background_edt) / 9).astype(np.float64) # the normalize distance from labelmembrane to backgroud
-        # norm_gt_edt_ = (norm_gt_edt*255).astype(np.int16)
-        # print(np.unique(norm_gt_edt_,return_counts=True),norm_gt_edt_.shape)
-        # interpolation.
-        # 0: Nearest - neighbor
-        # 1: Bi - linear(default)
-        # 2: Bi - quadratic
-        # 3: Bi - cubic
-        # 4: Bi - quartic
-        # 5: Bi - quintic
-        # WE DO CALCULATE THE CUBICAL COMPLEXES ON THE GREYSCALE IMAGES/EDT IMAGES
-        norm_gt_edt = (resize(norm_gt_edt, (256, 384, 224),mode='constant',cval=0, order=0,anti_aliasing=False)*255).astype(np.int16)
-        start = time.time()
+    for sub_folder in ['training','evaluation']:
+        SegMembFileList = glob.glob(
+            os.path.join(r'/home/cimda/zelinli/CellAtlas/DataSource/TrainingandEvaluation/{}/SegMemb'.format(sub_folder), '*.nii.gz'))
+        for niigz_this in SegMembFileList:
+            gt_data = nibabel.load(niigz_this).get_fdata()
+            background_edt = distance_transform_edt(gt_data == 0)  # calculate the distance from backgroud to labelmembrane
+            # print(np.unique(background_edt.astype(int), return_counts=True))
+            background_edt[background_edt > 9] = 9
+            norm_gt_edt = ((9 - background_edt) / 9).astype(np.float64) # the normalize distance from labelmembrane to backgroud
+            # norm_gt_edt_ = (norm_gt_edt*255).astype(np.int16)
+            # print(np.unique(norm_gt_edt_,return_counts=True),norm_gt_edt_.shape)
+            # interpolation.
+            # 0: Nearest - neighbor
+            # 1: Bi - linear(default)
+            # 2: Bi - quadratic
+            # 3: Bi - cubic
+            # 4: Bi - quartic
+            # 5: Bi - quintic
+            # WE DO CALCULATE THE CUBICAL COMPLEXES ON THE GREYSCALE IMAGES/EDT IMAGES
+            # for testing, z only could be 128
+            norm_gt_edt = (resize(norm_gt_edt, (256, 384, 128),mode='constant',cval=0, order=1,anti_aliasing=True)*255).astype(np.int16)
+            start = time.time()
 
-        cp2 = CubicalPersistence((0,1,2))
-        print('calculating ground cubical complese using cpu!!!')
-        print(norm_gt_edt.shape, np.max(norm_gt_edt))
-        dgmgt = cp2.fit_transform(norm_gt_edt[np.newaxis, ...])[0]
+            cp2 = CubicalPersistence((0,1,2))
+            print('calculating ground cubical complese using cpu!!!')
+            print(norm_gt_edt.shape, np.max(norm_gt_edt))
+            dgmgt = cp2.fit_transform(norm_gt_edt[np.newaxis, ...])[0]
 
-        # dgmgt = cp2.fit_transform_plot(norm_gt_edt[np.newaxis, ...])[0]
-        print(dgmgt.shape)
-        end = time.time()
-        print(niigz_this, 'EDT time usage   ', end - start)
+            # dgmgt = cp2.fit_transform_plot(norm_gt_edt[np.newaxis, ...])[0]
+            print(dgmgt.shape)
+            end = time.time()
+            print(niigz_this, 'EDT time usage   ', end - start)
 
-        embryo_name_tp = '_'.join(os.path.basename(niigz_this).split('.')[0].split('_')[:2])
-        saving_npy=os.path.join(r'/home/cimda/zelinli/CellAtlas/DataSource/TrainingandEvaluation/training/SegMembEDTPD',
-                             embryo_name_tp + '.npy')
-        check_folder(saving_npy)
-        np.save(saving_npy, dgmgt)
+            embryo_name_tp = '_'.join(os.path.basename(niigz_this).split('.')[0].split('_')[:2])
+            saving_npy=os.path.join(r'/home/cimda/zelinli/CellAtlas/DataSource/TrainingandEvaluation/{}/SegMembEDTPD'.format(sub_folder),
+                                 embryo_name_tp + '.npy')
+            check_folder(saving_npy)
+            np.save(saving_npy, dgmgt)

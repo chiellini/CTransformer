@@ -17,7 +17,7 @@ net_params: # network parameters - import
   norm: in # batch normalization? instance normalization? group normalization? synchronized batch normalization?
   out_class: 1
 
-is_loss_use_topo: True
+is_loss_use_topo: False
 dataset_name: NiigzMembraneEnhancementTrainDataset
 batch_size: 6
 

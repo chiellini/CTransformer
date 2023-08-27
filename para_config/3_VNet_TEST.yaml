@@ -7,12 +7,12 @@ net_params:
 dataset_name: NiigzTestDataset
 trained_model: ./ckpts/VNet/model_epoch_3398_best.pth
 seed: 1024
+is_input_nuc_channel: True
 
 
 # Data parameters
 test_data_path: ./DataSource/TrainingandEvaluation
 prediction_save_path: ./OutputData/
-is_input_nuc_channel: True
 test_transforms: # for testing
   Compose([
     Resize((256, 352, 224)),
@@ -23,3 +23,4 @@ test_transforms: # for testing
 # Parameters for Cell Instance Segmentation
 # =================================
 valid_data_dir: ./DataSource/TrainingandEvaluation/evaluation
+is_nuc_labelled: True

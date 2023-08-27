@@ -17,7 +17,7 @@ python 1_train_segmentation.py --cfg 1_DMFNet_TRAIN
 #python 2_validate_segmentation.py --cfg 2_DMFNet_VALIDATE.yaml
 
 
-#python 4_train_enhancement_topologically.py --cfg 4_DMFNet_Enhance_Membrane_TRAIN
+#python 4_train_enhancement.py --cfg 4_DMFNet_Enhance_Membrane_TRAIN
 
 
 
