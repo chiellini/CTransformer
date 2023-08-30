@@ -201,8 +201,8 @@ def generate_ground_truth_pd(para):
 
     setproctitle.setproctitle("{} gt pd".format(embryo_name_tp))
     # print(np.unique(background_edt.astype(int), return_counts=True))
-    background_edt[background_edt > 9] = 9
-    norm_gt_edt = ((9 - background_edt) / 9).astype(
+    background_edt[background_edt > 5] = 5
+    norm_gt_edt = ((5 - background_edt) / 5).astype(
         np.float64)  # the normalize distance from labelmembrane to backgroud
     # norm_gt_edt_ = (norm_gt_edt*255).astype(np.int16)
     # print(np.unique(norm_gt_edt_,return_counts=True),norm_gt_edt_.shape)

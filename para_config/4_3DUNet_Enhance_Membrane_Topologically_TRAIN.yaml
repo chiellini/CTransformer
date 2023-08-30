@@ -6,7 +6,7 @@ seg_membrane_input_root: ./OutputData/SwinUNETR_testing/training
 seed: 1024
 workers: 8
 
-restore: model_epoch_24.pth
+restore: /home/cimda/zelinli/CellAtlas/ckpts/DMFNet_4_no_topo/model_last.pth
 # ===============================================================
 net: DMFNet #  Network used for training.
 net_params: # network parameters - import
@@ -17,11 +17,11 @@ net_params: # network parameters - import
   norm: in # batch normalization? instance normalization? group normalization? synchronized batch normalization?
   out_class: 1
 
-is_loss_use_topo: False
-dataset_name: NiigzMembraneEnhancementTrainDataset
-batch_size: 4
+is_loss_use_topo: True
+dataset_name: NiigzMembraneEnhancementDataset
+batch_size: 1
 
-num_epochs: 50
+num_epochs: 100
 save_freq: 5     # save every 10 epochs , One Epoch is when an ENTIRE dataset is passed forward and backward through the neural network only ONCE.
 
 start_iter: 0
@@ -34,6 +34,7 @@ opt_params:
 train_transforms: # for training, 0.75 of the raw, which is a compromise
   Compose([
     Resize((256, 384, 128)),
+    RandomIntensityChange([0.1, 0.1]),
     RandomFlip(0),
     NumpyType((np.float32, np.float32, np.float32, np.float32))
     ])

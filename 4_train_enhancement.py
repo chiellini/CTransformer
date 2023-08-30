@@ -16,10 +16,11 @@ import torch.optim
 import torch.backends.cudnn as cudnn
 from torch.utils.data import DataLoader
 import torch.nn
-# from torchmetrics.functional import dice, cosine_similarity, mean_squared_log_error
+from torchmetrics.functional import dice, cosine_similarity, mean_squared_log_error
 
 # ------------------import user's package-------------
 import para_config.parser as parser_pack
+from networks.network_utils import count_network_parameters
 from train_utils.show_train import Visualizer
 from train_utils import criterions
 import networks
@@ -39,6 +40,8 @@ this_parameters.add_argument('-cfg', '--cfg', default='TRAIN', required=True, ty
                              help='Your detailed configuration of the network')
 this_parameters.add_argument('-gpu', '--gpu', default=[0, 1], type=str,
                              help='support one GPU & multiple GPUs.')
+this_parameters.add_argument('--logging_suffix',  default='_4_train',type=str, help="logging")
+
 # this_parameters.add_argument('-restore', '--restore', default='', type=str)
 this_parameters.add_argument('--show_image_freq', default=2, type=int, help="frequency of showing MembAndNuc")
 this_parameters.add_argument('--show_loss_freq', default=2, type=int, help="frequency of showing loss")
@@ -49,7 +52,7 @@ integrated_args = parser_pack.ParserUse(this_args.cfg, log='training_enhancement
 # integrated_args.gpu = list(integrated_args.gpu)
 
 path_cpkts = integrated_args.makedir()
-integrated_args.path_resume = os.path.join(path_cpkts, integrated_args.get('restore', ''))
+integrated_args.path_resume = integrated_args.get('restore', '')
 print(integrated_args.path_resume)
 # if integrated_args.batch_size > 2 and integrated_args.get('is_loss_use_topo', False):
 #     torch.multiprocessing.set_start_method('spawn')
@@ -105,7 +108,9 @@ def main():
     else:
         msg = "-" * 20 + "New training" + "-" * 20
     logging.info(msg)
-    # logging.info(integrated_args)
+    model_parameters_num = count_network_parameters(this_network)
+    msg = '\n The number of the parameters of this network ' + str(model_parameters_num)
+    logging.info(msg)
 
     # =====================================================
     #  set dataset loader
@@ -166,9 +171,9 @@ def main():
 
         # gt_persistent_diagram = gt_persistent_diagram.to(device)
         # labeled_mem_nuc_gt
-        print('input of network raw data shape: ', raw_mem_nuc_transformed.shape, '<-> labelled data edt shape: ',
-              labeled_mem_nuc_gt.shape, 'persistent diagram path: ',
-              gt_persistent_diagram_paths)
+        # print('input of network raw data shape: ', raw_mem_nuc_transformed.shape, '<-> labelled data edt shape: ',
+        #       labeled_mem_nuc_gt.shape, 'persistent diagram path: ',
+        #       gt_persistent_diagram_paths)
         output_pred = this_network(raw_mem_nuc_transformed.to(device))
 
         # todo: rewrite the criterion method so that the loss function can be applied on multiple channel and batch
@@ -176,11 +181,12 @@ def main():
         assert output_pred.shape[1] == 1
         assert labeled_mem_nuc_gt.shape[1] == 1
 
-        mean_square_log_error_loss = torch_mse_log_loss(output_pred, labeled_mem_nuc_gt)
+        loss_instance=torch.nn.BCELoss()
+        bce_loss = loss_instance(output_pred, labeled_mem_nuc_gt)
         # weight_for_loss = (raw_mem_nuc_transformed != 0).sum() / (raw_mem_nuc_transformed == 0).sum().to(device)
 
         cell_number_this = cell_numbers.sum() / len(cell_numbers)
-        weight_for_loss = (torch.tensor(cell_number_this) / 100).to(device)
+        weight_for_loss = ((torch.tensor(cell_number_this) / 100)**2).to(device)
         # print(weight_for_loss)
 
         if integrated_args.get('is_loss_use_topo', False):
@@ -188,11 +194,11 @@ def main():
             pd_loss = torch.mean(torch.from_numpy(np.array(
                 multiple_process_calculate_wassertein_distance(output_pred, gt_persistent_diagram_paths,
                                                                integrated_args.batch_size)))).to(device)
-            loss = weight_for_loss * (0.005 * pd_loss + mean_square_log_error_loss)
-            logging.info(str(mean_square_log_error_loss)+ str(pd_loss))
+            loss = weight_for_loss * (0.005 * pd_loss + bce_loss)
+            logging.info(str(bce_loss)+ str(pd_loss))
         else:
-            loss = weight_for_loss * mean_square_log_error_loss
-            print(mean_square_log_error_loss)
+            loss = weight_for_loss * bce_loss
+            print(bce_loss)
         #  backward
         this_optimizer.zero_grad()
         loss.backward()
@@ -202,10 +208,14 @@ def main():
         #   Show middle results
         if integrated_args.show_image_freq > 0 and (i % integrated_args.show_image_freq) == 0:
             slice_num = raw_mem_nuc_transformed.shape[-1] // 2
-            image_dict = dict(Raw1=raw_mem_nuc_transformed[0, 0, :, :, slice_num].float(),
-                              Raw2=raw_mem_nuc_transformed[0, 1, :, :, slice_num].float(),
-                              target=labeled_mem_nuc_gt[0, 0, :, :, slice_num].float(),
-                              output_bin=output_pred[0, 0, :, :, slice_num].float())
+            showing_randon_b=random.randint(0,integrated_args.batch_size-1)
+            output_binary=torch.zeros(output_pred[showing_randon_b, 0, :, :, slice_num].shape)
+            output_binary[output_pred[showing_randon_b, 0, :, :, slice_num]>0.5]=1
+            image_dict = dict(Raw1=raw_mem_nuc_transformed[showing_randon_b, 0, :, :, slice_num].float(),
+                              Raw2=raw_mem_nuc_transformed[showing_randon_b, 1, :, :, slice_num].float(),
+                              target=labeled_mem_nuc_gt[showing_randon_b, 0, :, :, slice_num].float(),
+                              output_pred=output_pred[showing_randon_b, 0, :, :, slice_num].float(),
+                              output_binary=output_binary)
 
             visualizer.show_current_images(image_dict)
 

@@ -45,7 +45,7 @@ integrated_args = parser_pack.ParserUse(this_args.cfg, log='train').add_args(thi
 # integrated_args.gpu = list(integrated_args.gpu)
 
 path_cpkts = integrated_args.makedir()
-integrated_args.path_resume = os.path.join(path_cpkts, integrated_args.get('restore', ''))
+integrated_args.path_resume = integrated_args.get('restore', '')
 print(integrated_args.path_resume)
 
 if integrated_args.get('is_connect_visdom',False):
@@ -171,7 +171,7 @@ def main():
         # print('input of network raw data shape: ', raw_mem_nuc_transformed.shape, '<-> labelled data shape: ',
         #       labeled_mem_nuc_gt.shape)
         output_pred = this_network(raw_mem_nuc_transformed.to(device))
-        print(output_pred.shape,torch.unique(output_pred))
+        # print(output_pred.shape,torch.unique(output_pred))
 
         # todo: rewrite the criterion method so that the loss function can be applied on multiple channel and batch
         # print(output_pred.shape)

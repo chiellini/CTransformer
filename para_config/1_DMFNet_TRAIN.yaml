@@ -4,7 +4,7 @@
 train_data_dir: ./DataSource/TrainingandEvaluation/training
 #train_embryos: [170614plc1p1, 170704plc1p1]  # embryos used for training.
 #max_times: [94,135]
-net: DMFNet_4_no_topo #  Network used for training.
+net: DMFNet #  Network used for training.
 net_params: # network parameters - import
   in_channels: 2 # MRI have 4, now we are using raw_memb, raw_nuc, waiting pixel_to_nuc_dis
   n_first: 32
@@ -13,6 +13,7 @@ net_params: # network parameters - import
   norm: in
   out_class: 1
 criterion: torch_mse_log_loss
+restore: ./ckpts/DMFNet/model_epoch_1400.pth
 # membrane_weighted_mse_loss, vnet_softmax_dice_score
 #criterion_kwargs:
 #  weight_type: square

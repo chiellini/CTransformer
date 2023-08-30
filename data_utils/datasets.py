@@ -565,9 +565,9 @@ class NiigzMembraneEnhancementDataset(Dataset):
         raw_image_shape=loaded_dict['raw_memb'].shape
         # todo: use different edt_threshold for raw mem, seg mem, and seg nuc?
         assert self.mem_edt_threshold is not None
-        labelled_memb = contour_distance(loaded_dict["seg_memb"], d_threshold=self.mem_edt_threshold)
+        # labelled_memb = contour_distance(loaded_dict["seg_memb"], d_threshold=self.mem_edt_threshold)
         raw_seg_memb, raw_memb, gt_seg_memb = self.transforms(
-            [loaded_dict["raw_seg_memb"], loaded_dict['raw_memb'], labelled_memb], embryo_name_tp)
+            [loaded_dict["raw_seg_memb"], loaded_dict['raw_memb'], loaded_dict['seg_memb']], embryo_name_tp,2)
         raw_image_2channel = np.stack([raw_seg_memb, raw_memb], axis=0)
         x_raw_image = self.volume2tensor(raw_image_2channel, add_channel=False,
                                          dim_order=[0, 3, 1, 2])  # [Channel, Depth, Height, Width]
