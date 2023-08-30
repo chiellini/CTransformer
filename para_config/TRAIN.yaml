@@ -4,7 +4,7 @@
 train_data_dir: ./DataSource/TrainingandEvaluation/training
 #train_embryos: [170614plc1p1, 170704plc1p1]  # embryos used for training.
 #max_times: [94,135]
-net: DMFNet #  Network used for training.
+net: DMFNet_4_no_topo #  Network used for training.
 net_params: # network parameters - import
   in_channels: 1 # MRI have 4, now we are using raw_memb, raw_nuc, waiting pixel_to_nuc_dis
   n_first: 32

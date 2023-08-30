@@ -21,8 +21,27 @@ def validate_memb_seg_assembly(this_model, gpu_device, integrated_args):
     #  generating seg memb niigz files
     # =============================================================
     Dataset = getattr(datasets, integrated_args.valid_dataset_name)
-    validation_dataset = Dataset(is_input_nuc_channel=integrated_args.is_input_nuc_channel,
-                                 transforms=integrated_args.valid_transforms)
+
+
+
+    #  Prepare (or clear) in order to update all files
+    if integrated_args.get('workflow_step', None) == '2_VALIDATE':
+        # for validation during training
+        saving_prediction_path = os.path.join('./OutputData', integrated_args.net + '_validating', 'SegMemb')
+        validation_dataset = Dataset(is_input_nuc_channel=integrated_args.is_input_nuc_channel,
+                                     transforms=integrated_args.valid_transforms)
+    elif integrated_args.get('workflow_step', None) == '5_FINAL_EVALUATE':
+        # for validation during training
+        saving_prediction_path = os.path.join('./OutputData', integrated_args.net + '_final_evaluating', 'SegMemb')
+        validation_dataset = Dataset(datasource_root=integrated_args.valid_data_dir,
+                                     seg_membrane_input_root=integrated_args.seg_membrane_input_root,
+                                     transforms=integrated_args.valid_transforms)
+    else:
+        raise Exception('ERROR workflow_step parameter in yaml')
+
+    if not os.path.exists(saving_prediction_path):
+        os.makedirs(saving_prediction_path, exist_ok=True)
+
     validation_loader = DataLoader(
         dataset=validation_dataset,
         batch_size=1,
@@ -32,12 +51,6 @@ def validate_memb_seg_assembly(this_model, gpu_device, integrated_args):
         pin_memory=True
     )
     print('data validationing ', validation_dataset.get_embryo_names(), len(validation_dataset))
-
-    #  Prepare (or clear) in order to update all files
-    saving_prediction_path = os.path.join('./OutputData', integrated_args.net + '_validating', 'SegMemb')
-    if not os.path.exists(saving_prediction_path):
-        os.makedirs(saving_prediction_path, exist_ok=True)
-
     # the file will save in the segMemb folder
     with torch.no_grad():
         mean_square_error_loss_avg, nll_error_loss_avg, cross_entropy_error_loss_avg, detail_error_dict = validating_seg_memb(
@@ -46,8 +59,8 @@ def validate_memb_seg_assembly(this_model, gpu_device, integrated_args):
             gpu_device=gpu_device,
             savepath=saving_prediction_path,  # output folder
             embryo_names=validation_dataset.get_embryo_names(),
-            validation_dataset_root=integrated_args.valid_data_dir
-            # snapsot=visualizer,  # whether keep snap
+            validation_dataset_root=integrated_args.valid_data_dir,
+            # visualizer=visualizer,  # whether keep snap
         )
     # =====================================================================================================
 
@@ -93,14 +106,14 @@ def validate_cell_seg_assembly(this_arg):
                                # csv_file=csv_file,  # save results to the csv_file
                                spacing=spacing,  # assign spacing
                                verbose=False,
-                               metrics=['dice', 'jaccard', 'hd95'])
+                               metrics=['dice', 'jaccard'])
     t1 = time.time()
     print(f"It cost {t1 - t0:.2f} seconds to remap pred and compare.", embryo_name, time_point)
     # print(metrics)
     this_lock.acquire()
     seg_cell_error_list.append([embryo_name + '_' + time_point,np.mean(metrics[0]['dice']),
-                                                           np.mean(metrics[0]['jaccard']), np.mean(metrics[0]['hd95'])])
+                                                           np.mean(metrics[0]['jaccard']), 0])
     this_lock.release()
-    print(seg_cell_error_list)
+    # print(seg_cell_error_list)
 
     # this_arg.reverse()

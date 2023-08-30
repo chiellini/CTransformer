@@ -5,6 +5,7 @@ import os
 import random
 import logging
 import setproctitle
+import torch.multiprocessing as mp
 
 # # visualization
 # from torchviz import make_dot, make_dot_from_trace
@@ -27,7 +28,7 @@ from data_utils.sampler import CycleSampler, RandomSampler
 from data_utils.data_util_func import init_fn
 # from train_utils.loss_func import calTopoLoss
 from train_utils.criterions import mse_loss, generalized_dice_loss, torch_mse_log_loss
-from train_utils.topological_func import multiple_process_calculate_wassertein_distance
+from train_utils.topological_func import multiple_process_calculate_wassertein_distance, calculate_wasserstein_distance
 from train_utils.validation_during_training import validate_memb_seg_assembly
 
 cudnn.benchmark = True  # let auto-tuner find the most efficient network (used in fixed network.)
@@ -36,7 +37,7 @@ cudnn.benchmark = True  # let auto-tuner find the most efficient network (used i
 this_parameters = argparse.ArgumentParser()
 this_parameters.add_argument('-cfg', '--cfg', default='TRAIN', required=True, type=str,
                              help='Your detailed configuration of the network')
-this_parameters.add_argument('-gpu', '--gpu', default=[0,1], type=str,
+this_parameters.add_argument('-gpu', '--gpu', default=[0, 1], type=str,
                              help='support one GPU & multiple GPUs.')
 # this_parameters.add_argument('-restore', '--restore', default='', type=str)
 this_parameters.add_argument('--show_image_freq', default=2, type=int, help="frequency of showing MembAndNuc")
@@ -50,9 +51,12 @@ integrated_args = parser_pack.ParserUse(this_args.cfg, log='training_enhancement
 path_cpkts = integrated_args.makedir()
 integrated_args.path_resume = os.path.join(path_cpkts, integrated_args.get('restore', ''))
 print(integrated_args.path_resume)
+# if integrated_args.batch_size > 2 and integrated_args.get('is_loss_use_topo', False):
+#     torch.multiprocessing.set_start_method('spawn')
 
 if integrated_args.show_image_freq > 0 or integrated_args.show_loss_freq > 0:
     visualizer = Visualizer(1)
+
 
 # print("git远程修改 test1 by zhuzhen ")
 
@@ -110,7 +114,7 @@ def main():
     dataset_class_name = getattr(datasets, integrated_args.dataset_name)
     # load the dataset with the dataset_name in datasets by ourselves
     # specify the transforms in datasets if integrated_args.train_transforms(TRAIN.yaml) is None
-    train_set = dataset_class_name(root=integrated_args.train_data_dir,
+    train_set = dataset_class_name(datasource_root=integrated_args.train_data_dir,
                                    seg_membrane_input_root=integrated_args.seg_membrane_input_root,
                                    is_input_nuc_channel=integrated_args.is_input_nuc_channel,
                                    # under training, membrane labelled is neccessary
@@ -125,6 +129,12 @@ def main():
     # how to iterazie the training data, random or follow order?
     train_sampler = CycleSampler(len(train_set), num_iters * integrated_args.batch_size)
     print('batch_size ::::', integrated_args.batch_size)
+
+    # ====================================================
+    #  start training
+    # ====================================================
+    # torch.set_grad_enabled(True)
+
     train_loader = DataLoader(
         dataset=train_set,
         batch_size=integrated_args.batch_size,
@@ -135,10 +145,6 @@ def main():
         worker_init_fn=init_fn
     )
     print('currently train loader length: ', len(train_loader))
-    # ====================================================
-    #  start training
-    # ====================================================
-    torch.set_grad_enabled(True)
     enum_batches = len(train_set) / float(integrated_args.batch_size)  # number of iteration in each epoch
     for i, data in enumerate(train_loader, integrated_args.start_iter):
         #  record process
@@ -155,7 +161,7 @@ def main():
 
         #  go through the network
 
-        raw_mem_nuc_transformed, labeled_mem_nuc_gt, gt_persistent_diagram_paths = data
+        raw_mem_nuc_transformed, labeled_mem_nuc_gt, _,gt_persistent_diagram_paths, cell_numbers = data
         labeled_mem_nuc_gt = labeled_mem_nuc_gt.to(device)
 
         # gt_persistent_diagram = gt_persistent_diagram.to(device)
@@ -170,16 +176,20 @@ def main():
         assert output_pred.shape[1] == 1
         assert labeled_mem_nuc_gt.shape[1] == 1
 
-
         mean_square_log_error_loss = torch_mse_log_loss(output_pred, labeled_mem_nuc_gt)
-        weight_for_loss = (raw_mem_nuc_transformed != 0).sum() / (raw_mem_nuc_transformed == 0).sum().to(device)
+        # weight_for_loss = (raw_mem_nuc_transformed != 0).sum() / (raw_mem_nuc_transformed == 0).sum().to(device)
 
-        if integrated_args.get('is_loss_use_topo',False):
+        cell_number_this = cell_numbers.sum() / len(cell_numbers)
+        weight_for_loss = (torch.tensor(cell_number_this) / 100).to(device)
+        # print(weight_for_loss)
 
-            pd_loss = 0.5*torch.mean(torch.from_numpy(np.array(
-                multiple_process_calculate_wassertein_distance(output_pred, gt_persistent_diagram_paths,integrated_args.batch_size)))).to(device)
-            loss = weight_for_loss * (pd_loss + mean_square_log_error_loss)
-            print(mean_square_log_error_loss, pd_loss)
+        if integrated_args.get('is_loss_use_topo', False):
+
+            pd_loss = torch.mean(torch.from_numpy(np.array(
+                multiple_process_calculate_wassertein_distance(output_pred, gt_persistent_diagram_paths,
+                                                               integrated_args.batch_size)))).to(device)
+            loss = weight_for_loss * (0.005 * pd_loss + mean_square_log_error_loss)
+            logging.info(str(mean_square_log_error_loss)+ str(pd_loss))
         else:
             loss = weight_for_loss * mean_square_log_error_loss
             print(mean_square_log_error_loss)
@@ -235,6 +245,8 @@ def adjust_learning_rate(optimizer, epoch, MAX_EPOCHES, INIT_LR, power=0.9):  # 
             param_group['lr'] = round(INIT_LR * np.power(1 - (epoch) / MAX_EPOCHES, power), 8)
         else:
             param_group['lr'] = round(fluctuation_coefficient * INIT_LR * np.power(1 - (epoch) / MAX_EPOCHES, power), 8)
+
+
 
 
 if __name__ == "__main__":

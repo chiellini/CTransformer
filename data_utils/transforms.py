@@ -301,7 +301,7 @@ class Resize(Base):
         if k == 0:
             resized_stack = resize(image, self.target_size, mode='constant', cval=0, order=1, anti_aliasing=True)
         else:
-            resized_stack = resize(image, self.target_size, mode='constant', cval=0, order=0, anti_aliasing=True)
+            resized_stack = resize(image, self.target_size, mode='constant', cval=0, order=0, anti_aliasing=False)
         return resized_stack
 
 
