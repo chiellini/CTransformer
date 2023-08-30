@@ -4,15 +4,16 @@
 #SBATCH --mail-user=chiellini.lee@gmail.com
 #SBATCH --nodes=1
 #SBATCH --ntasks=1
-#SBATCH --cpus-per-task=1
+#SBATCH --cpus-per-task=16
 #SBATCH --ntasks-per-node=1
 #SBATCH --gpus-per-node=2
 
-#SBATCH --job-name=1_DMFNet
+#SBATCH --job-name=1_VNET
 
 
-python 1_train_segmentation.py --cfg 1_DMFNet_TRAIN
+#python 1_train_segmentation.py --cfg 1_DMFNet_TRAIN
 #python 1_train_segmentation.py --cfg 1_SwinUNETR_TRAIN
+python 1_train_segmentation.py --cfg 1_VNet_TRAIN
 
 #python 2_validate_segmentation.py --cfg 2_DMFNet_VALIDATE.yaml
 
