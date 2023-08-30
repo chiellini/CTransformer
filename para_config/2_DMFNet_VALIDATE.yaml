@@ -11,6 +11,7 @@ net_params: # network parameters - import
   groups: 16
   norm: in
   out_class: 1
+is_input_nuc_channel: True
 
 seed: 1024
 validating_restore_path: /home/cimda/zelinli/CellAtlas/ckpts/DMFNet_1_membrane_Seg/
@@ -31,5 +32,4 @@ valid_transforms: # for validation
 
 # =============Necessary parameters for dataset and membrane2cell=========================
 is_nuc_labelled: True
-is_input_nuc_channel: True
 mem_edt_threshold: 9 # 15 is from jf, I think it is good before 200-cell stage, maybe try 31

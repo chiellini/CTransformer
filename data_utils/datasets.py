@@ -7,11 +7,13 @@ from torch.utils.data import Dataset
 import pickle
 import nibabel as nib
 
+from utils.data_io import nib_load
 # import user defined
 from .data_util_func import get_all_stack
 from .transforms import Compose, RandCrop, RandomFlip, NumpyType, RandomRotation, Pad, Resize, ContourEDT, \
     RandomIntensityChange
 from .augmentations import contour_distance, contour_distance_for_nuc_and_mem
+
 
 # =======================================
 #  Import membrane datasets for testing
@@ -21,7 +23,8 @@ class MembPklRunDataset(Dataset):
     not to include different groundtruth here
     """
 
-    def __init__(self, membrane_names, root="DataSource/nuc_labelled", for_train=True, nuc_edt_threshold=15, mem_edt_threshold=15,
+    def __init__(self, membrane_names, root="DataSource/nuc_labelled", for_train=True, nuc_edt_threshold=15,
+                 mem_edt_threshold=15,
                  is_input_nuc_channel=False,
                  transforms=None, suffix="*.nii.gz", max_times=None,
                  is_input_pixel_to_nuc_dis=False,
@@ -149,6 +152,7 @@ class MembPklRunDataset(Dataset):
     def get_embryo_names(self):
         return self.file_names
 
+
 class NiigzTestDataset(Dataset):
     """
     not to include different groundtruth here
@@ -179,7 +183,7 @@ class NiigzTestDataset(Dataset):
         self.suffix = suffix
 
     def __getitem__(self, item):
-        middle_path_name=self.paths_memb[item].split('/')[-3]
+        middle_path_name = self.paths_memb[item].split('/')[-3]
         embryo_name_tp = self.embryos_name_tp[item]
         # print(self.suffix,'self.suffix is *.nii.gz ',self.suffix is '*.nii.gz')
         if self.suffix == '*.pkl':
@@ -189,10 +193,12 @@ class NiigzTestDataset(Dataset):
             loaded_dict = {}
         if self.is_input_nuc_channel:
             loaded_dict['raw_memb'] = nib.load(
-                os.path.join(self.data_root, middle_path_name,'RawMemb', '{}_rawMemb.nii.gz'.format(embryo_name_tp))).get_fdata()
-            raw_shape=loaded_dict['raw_memb'].shape
+                os.path.join(self.data_root, middle_path_name, 'RawMemb',
+                             '{}_rawMemb.nii.gz'.format(embryo_name_tp))).get_fdata()
+            raw_shape = loaded_dict['raw_memb'].shape
             loaded_dict['raw_nuc'] = nib.load(
-                os.path.join(self.data_root, middle_path_name,'RawNuc', '{}_rawNuc.nii.gz'.format(embryo_name_tp))).get_fdata()
+                os.path.join(self.data_root, middle_path_name, 'RawNuc',
+                             '{}_rawNuc.nii.gz'.format(embryo_name_tp))).get_fdata()
             raw_memb, raw_nuc = self.transforms(
                 [loaded_dict["raw_memb"], loaded_dict["raw_nuc"]], embryo_name_tp)
             raw_image_2channel = np.stack([raw_memb, raw_nuc],
@@ -202,15 +208,14 @@ class NiigzTestDataset(Dataset):
             # print('raw_image_2channel  ', type(raw_image_2channel),raw_image_2channel.shape)
             # print('input raw image 2 channel [Channel, Depth, Height, Width] ', type(x_raw_image),x_raw_image.shape)
             # print('labelled image edt [Channel, Depth, Height, Width]',type(seg_edt_memb_nuc),seg_edt_memb_nuc.shape)
-            return x_raw_image,raw_shape,middle_path_name
+            return x_raw_image, raw_shape, middle_path_name
         elif not self.is_input_nuc_channel:
-            raw_shape=loaded_dict['raw_memb'].shape
+            raw_shape = loaded_dict['raw_memb'].shape
             raw_memb = self.transforms([loaded_dict["raw_memb"]], embryo_name_tp)
             # print(self.transforms)
             # print(raw_mem,seg_mem)
             raw_memb = self.volume2tensor([raw_memb], dim_order=[2, 0, 1])
-            return raw_memb,raw_shape,middle_path_name
-
+            return raw_memb, raw_shape, middle_path_name
 
     def volume2tensor(self, volumes0, add_channel=True, dim_order=None):
 
@@ -245,10 +250,8 @@ class NiigzTestDataset(Dataset):
         print('is load nuc: ', self.is_input_nuc_channel)
         return 'Validating data'
 
-
     def get_embryo_names(self):
         return self.embryos_name_tp
-
 
 
 # =======================================
@@ -289,7 +292,7 @@ class NiigzValidateDataset(Dataset):
         if self.is_input_nuc_channel:
             loaded_dict['raw_memb'] = nib.load(
                 os.path.join(self.data_root, 'RawMemb', '{}_rawMemb.nii.gz'.format(embryo_name_tp))).get_fdata()
-            raw_shape=loaded_dict['raw_memb'].shape
+            raw_shape = loaded_dict['raw_memb'].shape
             loaded_dict['raw_nuc'] = nib.load(
                 os.path.join(self.data_root, 'RawNuc', '{}_rawNuc.nii.gz'.format(embryo_name_tp))).get_fdata()
             loaded_dict['seg_memb'] = nib.load(
@@ -311,19 +314,19 @@ class NiigzValidateDataset(Dataset):
             # print('raw_image_2channel  ', type(raw_image_2channel),raw_image_2channel.shape)
             # print('input raw image 2 channel [Channel, Depth, Height, Width] ', type(x_raw_image),x_raw_image.shape)
             # print('labelled image edt [Channel, Depth, Height, Width]',type(seg_edt_memb_nuc),seg_edt_memb_nuc.shape)
-            return x_raw_image, seg_edt_memb,raw_shape
+            return x_raw_image, seg_edt_memb, raw_shape
         elif not self.is_input_nuc_channel:
             if self.mem_edt_threshold:
                 # print('--getting edt of raw mem and labeled grouptruth--', item, stack_name)
                 labelled_memb = contour_distance(loaded_dict["seg_memb"], d_threshold=self.mem_edt_threshold)
             else:
                 labelled_memb = loaded_dict["seg_memb"]
-            raw_shape=loaded_dict['raw_memb'].shape
+            raw_shape = loaded_dict['raw_memb'].shape
             raw_memb, seg_memb = self.transforms([loaded_dict["raw_memb"], labelled_memb], embryo_name_tp)
             # print(self.transforms)
             # print(raw_mem,seg_mem)
             raw_memb, seg_memb = self.volume2tensor([raw_memb, seg_memb], dim_order=[2, 0, 1])
-            return raw_memb, seg_memb,raw_shape
+            return raw_memb, seg_memb, raw_shape
 
         # ==================================== add time information =======================
         # tp = tp * torch.ones_like(raw) / 200.0
@@ -368,7 +371,6 @@ class NiigzValidateDataset(Dataset):
         print('is load nuc: ', self.is_input_nuc_channel)
         return 'Validating data'
 
-
     def get_embryo_names(self):
         return self.embryos_name_tp
 
@@ -398,15 +400,15 @@ class NiigzTrainDataset(Dataset):
         # if membrane_names is None:
         #     membrane_names = [name for name in os.listdir(root) if os.path.isdir(os.path.join(root, name))]
         # no seg nuc now
-        self.data_root=root
-        self.paths_memb = glob.glob(os.path.join(root, 'RawMemb',suffix))
-        self.paths_nuc = glob.glob(os.path.join(root, 'RawNuc',suffix))
-        self.embryos_name_tp = ['_'.join(os.path.basename(path).split(".")[0].split('_')[:2]) for path in self.paths_memb]
+        self.data_root = root
+        self.paths_memb = glob.glob(os.path.join(root, 'RawMemb', suffix))
+        self.paths_nuc = glob.glob(os.path.join(root, 'RawNuc', suffix))
+        self.embryos_name_tp = ['_'.join(os.path.basename(path).split(".")[0].split('_')[:2]) for path in
+                                self.paths_memb]
         self.is_input_nuc_channel = is_input_nuc_channel
         self.mem_edt_threshold = mem_edt_threshold
         self.transforms = eval(transforms or "Identity()")  #
         self.suffix = suffix
-
 
     def __getitem__(self, item):
         embryo_name_tp = self.embryos_name_tp[item]
@@ -423,7 +425,6 @@ class NiigzTrainDataset(Dataset):
         #     loaded_dict['seg_nuc']=nib.load(os.path.join(self.data_root,'SegNuc','{}_segNuc.nii.gz'.format(embryo_name_tp))).get_fdata()
         else:
             loaded_dict = {}
-
 
         # seg memb must exist, otherwise what to train????
         if self.is_input_nuc_channel:
@@ -519,19 +520,19 @@ class NiigzTrainDataset(Dataset):
         return self.embryos_name_tp
 
 
-class NiigzMembraneEnhancementTrainDataset(Dataset):
+class NiigzMembraneEnhancementDataset(Dataset):
     """
     not to include different groundtruth here
     """
 
-    def __init__(self, root="./DataSource/TrainingandEvaluation/training", mem_edt_threshold=9,
-                 seg_membrane_input_root=r'./OutputData/VNet_testing/training',
+    def __init__(self, datasource_root,
+                 seg_membrane_input_root,mem_edt_threshold=9,
                  is_input_nuc_channel=True,
                  transforms=None, suffix="*.nii.gz"):
         """
 
         :param membrane_names:
-        :param root:
+        :param datasource_root:
         :param for_train:
         :param is_labelled_memb:
         :param transforms:
@@ -541,35 +542,42 @@ class NiigzMembraneEnhancementTrainDataset(Dataset):
         # if membrane_names is None:
         #     membrane_names = [name for name in os.listdir(root) if os.path.isdir(os.path.join(root, name))]
         # no seg nuc now
-        self.data_root=root
-        self.data_seg_membrane_root=seg_membrane_input_root
-        self.paths_memb = glob.glob(os.path.join(root, 'RawMemb',suffix))
-        self.embryos_name_tp = ['_'.join(os.path.basename(path).split(".")[0].split('_')[:2]) for path in self.paths_memb]
+        self.datasource_root = datasource_root
+        self.data_seg_membrane_root = seg_membrane_input_root
+        self.paths_memb = glob.glob(os.path.join(datasource_root, 'RawMemb', suffix))
+        self.embryos_name_tp = ['_'.join(os.path.basename(path).split(".")[0].split('_')[:2]) for path in
+                                self.paths_memb]
         self.is_input_nuc_channel = is_input_nuc_channel
         self.mem_edt_threshold = mem_edt_threshold
         self.transforms = eval(transforms or "Identity()")  #
         self.suffix = suffix
-
 
     def __getitem__(self, item):
         embryo_name_tp = self.embryos_name_tp[item]
 
         loaded_dict = {}
         loaded_dict['seg_memb'] = nib.load(
-            os.path.join(self.data_root, 'SegMemb', '{}_segMemb.nii.gz'.format(embryo_name_tp))).get_fdata()
+            os.path.join(self.datasource_root, 'SegMemb', '{}_segMemb.nii.gz'.format(embryo_name_tp))).get_fdata()
         loaded_dict['raw_seg_memb'] = nib.load(
-            os.path.join(self.data_seg_membrane_root, 'training/{}_segMemb.nii.gz'.format(embryo_name_tp))).get_fdata()
+            os.path.join(self.data_seg_membrane_root, '{}_segMemb.nii.gz'.format(embryo_name_tp))).get_fdata()
         loaded_dict['raw_memb'] = nib.load(
-            os.path.join(self.data_root, 'RawMemb','{}_rawMemb.nii.gz'.format(embryo_name_tp))).get_fdata()
+            os.path.join(self.datasource_root, 'RawMemb', '{}_rawMemb.nii.gz'.format(embryo_name_tp))).get_fdata()
+        raw_image_shape=loaded_dict['raw_memb'].shape
         # todo: use different edt_threshold for raw mem, seg mem, and seg nuc?
         assert self.mem_edt_threshold is not None
         labelled_memb = contour_distance(loaded_dict["seg_memb"], d_threshold=self.mem_edt_threshold)
-        raw_seg_memb,raw_memb,gt_seg_memb = self.transforms([loaded_dict["raw_seg_memb"],loaded_dict['raw_memb'],labelled_memb], embryo_name_tp)
-        raw_image_2channel = np.stack([raw_seg_memb, raw_memb],axis=0)
+        raw_seg_memb, raw_memb, gt_seg_memb = self.transforms(
+            [loaded_dict["raw_seg_memb"], loaded_dict['raw_memb'], labelled_memb], embryo_name_tp)
+        raw_image_2channel = np.stack([raw_seg_memb, raw_memb], axis=0)
         x_raw_image = self.volume2tensor(raw_image_2channel, add_channel=False,
                                          dim_order=[0, 3, 1, 2])  # [Channel, Depth, Height, Width]
         seg_edt_memb = self.volume2tensor(gt_seg_memb, add_channel=True, dim_order=[2, 0, 1])
-        return x_raw_image, seg_edt_memb,os.path.join(self.data_root, 'SegMembEDTPD', '{}.npy'.format(embryo_name_tp))
+
+        cell_nucleus_number = len(np.unique(
+            nib_load(os.path.join(self.datasource_root, 'SegNuc', '{}_segNuc.nii.gz'.format(embryo_name_tp)))))
+        # print(cell_nucleus_number)
+        return x_raw_image, seg_edt_memb, raw_image_shape,os.path.join(self.datasource_root, 'SegMembEDTPD',
+                                                       '{}.npy'.format(embryo_name_tp)),cell_nucleus_number
 
     def volume2tensor(self, volumes0, add_channel=True, dim_order=None):
 
@@ -614,6 +622,8 @@ class NiigzMembraneEnhancementTrainDataset(Dataset):
     #     return out_batch
     def get_embryo_names(self):
         return self.embryos_name_tp
+
+
 # =======================================
 #  Import membrane datasets
 # =======================================

@@ -20,7 +20,7 @@ dataset_name: NiigzTrainDataset
 seed: 1024
 batch_size: 2
 
-#restore: /home/cimda/zelinli/CellAtlas/ckpts/SwinUNETR/model_epoch_400.pth
+#restore: /home/cimda/zelinli/CellAtlas/ckpts/SwinUNETR_1_20230802/model_epoch_400.pth
 num_epochs: 5000
 
 show_image_freq: 10

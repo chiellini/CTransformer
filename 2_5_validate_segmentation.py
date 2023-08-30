@@ -36,14 +36,17 @@ cudnn.benchmark = True  # let auto-tuner find the most efficient network (used i
 this_parameters = argparse.ArgumentParser()
 this_parameters.add_argument('-cfg', '--cfg', default='MEMBRANE_VALIDATE', required=True, type=str,
                              help='Your detailed configuration of the network')
+this_parameters.add_argument('--logging_suffix',  default='validate',type=str, help="logging")
+
 this_parameters.add_argument('-gpu', '--gpu', default=[0, 1], type=str,
                              help='support one GPU & multiple GPUs.')
 this_parameters.add_argument('--show_image_freq', default=20, type=int, help="frequency of showing MembAndNuc")
 this_parameters.add_argument('--show_loss_freq', default=5, type=int, help="frequency of showing loss")
 
+
 ## parse arguments
 this_args = this_parameters.parse_args()
-integrated_args = parser_pack.ParserUse(this_args.cfg, log='validate').add_args(this_args)
+integrated_args = parser_pack.ParserUse(this_args.cfg, log=this_args.logging_suffix).add_args(this_args)
 # integrated_args.gpu = list(integrated_args.gpu)
 
 path_cpkts = integrated_args.makedir()
@@ -165,7 +168,14 @@ def main():
             # ========================================================================================
             # validate the seg cells from THIS model's seg membrane volume !
             # ========================================================================================
-            saving_segCell_path = os.path.join('./OutputData', integrated_args.net + '_validating', 'SegCell')
+            if integrated_args.get('workflow_step', None) == '2_VALIDATE':
+                # for validation during training
+                saving_segCell_path = os.path.join('./OutputData', integrated_args.net + '_validating', 'SegCell')
+            elif integrated_args.get('workflow_step', None) == '5_FINAL_EVALUATE':
+                saving_segCell_path = os.path.join('./OutputData', integrated_args.net + '_final_evaluating', 'SegCell')
+            else:
+                raise Exception('ERROR workflow_step parameter in yaml')
+
             segCell_file_paths = glob.glob(os.path.join(saving_segCell_path,'*segCell.nii.gz'))
 
             evaluation_configs = []
@@ -204,13 +214,14 @@ def main():
             # mpPool = this_manager.Pool(min(len(evaluation_configs), mp.cpu_count() - 10))
             for idx, _ in enumerate(mpPool.imap(validate_cell_seg_assembly, evaluation_configs)):
                 pass
-            print(seg_cell_error_list)
+            logging.info(str(seg_cell_error_list))
             cell_dice_list = []
             cell_jaccard_list = []
             cell_hd95_list = []
             for [embryo_name_tp,err1,err2,err3] in seg_cell_error_list:
-                segNuc_file = os.path.join(integrated_args.valid_data_dir, "SegNuc", embryo_name_tp + "_segNuc.nii.gz")
-                nucleus_number_cell = len(np.unique(nib_load(segNuc_file))) - 1
+                # segNuc_file = os.path.join(integrated_args.valid_data_dir, "SegNuc", embryo_name_tp + "_segNuc.nii.gz")
+                # nucleus_number_cell = len(np.unique(nib_load(segNuc_file))) - 1
+                nucleus_number_cell=1 # for multiple label objects comparison, the weight is in the average
                 cell_dice_list.append(err1 * nucleus_number_cell)
                 cell_jaccard_list.append(err2 * nucleus_number_cell)
                 cell_hd95_list.append(err3 * nucleus_number_cell)
@@ -238,7 +249,7 @@ def main():
                     'this (cell instance segmentation) dice, jaccard, hd95: {}, {}, {}'.format(str(cell_dice),
                                                                                                str(cell_jaccard),
                                                                                                str(cell_hd95)))
-                if cell_dice < best_cell_dice:
+                if cell_dice > best_cell_dice: # bigger dice is better
                     logging.info(
                         'best dice model (cell instance segmentation) changed from {} to {}'.format(
                             str(best_cell_saved_model),
@@ -250,9 +261,6 @@ def main():
                 else:
                     logging.info('best dice model (cell instance segmentation) still kept as{}'.format(
                         str(best_cell_saved_model)))
-
-
-
 
     elif integrated_args.get('get_cell', False):
         validate_test_evaluate_membrane2cell(integrated_args)

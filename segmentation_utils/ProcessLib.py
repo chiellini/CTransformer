@@ -8,7 +8,7 @@ import pandas as pd
 import multiprocessing as mp
 from scipy import ndimage, stats
 import pickle
-from skimage.morphology import h_maxima, binary_opening
+from skimage.morphology import h_maxima, binary_opening,ball
 from skimage.segmentation import watershed
 from scipy.ndimage.morphology import binary_closing, distance_transform_edt
 # from skimage.measure import marching_cubes_lewiner, mesh_surface_area
@@ -46,7 +46,11 @@ def instance_segmentation_watershed(para):
         # print(np.unique(marker_volume))
         # marker_volume[memb_edt > 250] = 0  # delete died cells
         # todo : check the seed to ball in 3D, now is a cube
-        marker_volume = ndimage.morphology.grey_dilation(marker_volume, structure=np.ones((7, 7, 7))) - 1
+
+        # marker_volume = ndimage.morphology.grey_dilation(marker_volume, structure=np.ones((7, 7, 7))) - 1
+
+        nucleus_marker_footprint=ball(7-int(int(tp)/100))
+        marker_volume= ndimage.morphology.grey_dilation(marker_volume,footprint=nucleus_marker_footprint)
 
         # add background seeds
         marker_volume[0:2, :, :] = 10000
@@ -58,11 +62,10 @@ def instance_segmentation_watershed(para):
         # Combine sisters
 
         memb_edt = nib_load(file_path)  # * egg_shell
-        # max_edt_tem=np.max(memb_edt)
-        # add a embryo edd for the all embryo membrane
+        # add an edge for the whole embryo
         embryo_egg_edge=embryo_egg_edge_generation(memb_edt)
         edge_intensity_should_be=max(np.mean(memb_edt[embryo_egg_edge]),np.median(memb_edt[embryo_egg_edge]))
-        memb_edt[embryo_egg_edge]=edge_intensity_should_be
+        memb_edt[embryo_egg_edge]=edge_intensity_should_be/0.85
         # =============== change to binary front distance ========================
         # center_mask = memb_edt > (memb_edt.max() * 0.90)
         # center_mask = get_largest_connected_region(center_mask)

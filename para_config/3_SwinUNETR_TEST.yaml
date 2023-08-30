@@ -2,26 +2,26 @@
 # Parameters for prediction (Paras for training will be preserved)
 # =================================
 workflow_step: 3_TEST
-net: SwinUNETR #  Network used for training.
+net: SwinUNETR_1_20230802 #  Network used for training.
 net_params: # network parameters - import
   img_size: (128,128,128)
   in_channels: 2 # MRI have 4, now we are using raw_memb, raw_nuc, waiting pixel_to_nuc_dis
   feature_size: 48
   out_channels: 1
+is_input_nuc_channel: True
 
 
 dataset_name: NiigzTestDataset
-trained_model: ./ckpts/SwinUNETR/edt_swinunetr_1200_best.pth
+trained_model: ./ckpts/SwinUNETR_1_20230802/edt_swinunetr_5000_last.pth
 seed: 1024
 
 
 # Data parameters
 test_data_path: ./DataSource/TrainingandEvaluation
 prediction_save_path: ./OutputData/
-is_input_nuc_channel: True
 test_transforms: # for testing
   Compose([
-    Resize((256, 352, 224)),
+    Resize((256, 384, 128)),
     NumpyType((np.float32, np.float32)),
     ])
 
@@ -29,3 +29,5 @@ test_transforms: # for testing
 # Parameters for Cell Instance Segmentation
 # =================================
 valid_data_dir: ./DataSource/TrainingandEvaluation/evaluation
+is_nuc_labelled: True
+mem_edt_threshold: 9

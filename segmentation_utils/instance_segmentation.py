@@ -24,8 +24,10 @@ def validate_test_evaluate_membrane2cell(args):
         print(file_names)
     elif args.get('workflow_step',None) == '3_TEST':
         # for validation during training
-        file_names = glob.glob(os.path.join('./OutputData', args.net + '_testing', 'SegMemb','*segMemb.nii.gz'))
-        saving_segCell_path=os.path.join('./OutputData', args.net + '_testing', 'SegCell')
+        for sub_folder in ['training','evaluation']:
+
+            file_names = glob.glob(os.path.join('./OutputData', args.net + '_testing', sub_folder,'*segMemb.nii.gz'))
+            saving_segCell_path=os.path.join('./OutputData', args.net + '_testing', sub_folder)
 
         print(file_names)
     elif args.get('workflow_step',None) == '5_FINAL_EVALUATE':

@@ -1,7 +1,7 @@
 # =================================
 # Parameters for prediction (Paras for training will be preserved)
 # =================================
-net: DMFNet #  Network used for prediction
+net: DMFNet_4_no_topo #  Network used for prediction
 net_params: # network parameters - import
   in_channels: 1 # MRI have 4, now we are using raw_memb, raw_nuc, waiting pixel_to_nuc_dis
   n_first: 32
