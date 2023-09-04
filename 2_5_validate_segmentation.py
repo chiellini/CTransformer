@@ -51,7 +51,7 @@ integrated_args = parser_pack.ParserUse(this_args.cfg, log=this_args.logging_suf
 
 path_cpkts = integrated_args.makedir()
 
-if integrated_args.show_image_freq > 0 or integrated_args.show_loss_freq > 0:
+if integrated_args.is_connet_visdom and (integrated_args.show_image_freq > 0 or integrated_args.show_loss_freq > 0):
     visualizer = Visualizer(1)
 
 
@@ -111,7 +111,7 @@ def main():
             # ===================================
             # load the trained model
             # ===================================
-            absolute_model_path = os.path.join(path_cpkts, validating_model_path)
+            absolute_model_path = validating_model_path
             print("=" * 20 + "Loading parameters {}".format(absolute_model_path) + "=" * 20)
             assert os.path.isfile(absolute_model_path), "{} ".format(absolute_model_path) + "doesn't exist"
             check_point = torch.load(absolute_model_path)

@@ -15,7 +15,7 @@ def embryo_egg_edge_generation(segmented_membrane_volume):
         cell_membrane_whole = ndimage.binary_closing(binary_seg_this, iterations=16)
     # embryo_edge_whole_ero=np.logical_xor(ndimage.binary_erosion(cell_membrane_whole,iterations=1),cell_membrane_whole)
 
-    how_far_dilation = 7 # better would make edge cell wrongly eat neighboring cells's place but coud be against the background eating
+    how_far_dilation = 5 # better would make edge cell wrongly eat neighboring cells's place but coud be against the background eating
 
     embryo_edge_whole = np.logical_xor(ndimage.binary_dilation(cell_membrane_whole, iterations=how_far_dilation),
                                        cell_membrane_whole)

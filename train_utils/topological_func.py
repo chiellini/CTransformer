@@ -8,7 +8,8 @@ from scipy.ndimage import distance_transform_edt
 
 # from scipy.ndimage.morphology import distance_transform_edt
 import time
-#
+
+from gudhi.bottleneck import bottleneck_distance
 # from gudhi import CubicalComplex as cpu_CubicalComplex
 # from gudhi.wasserstein import wasserstein_distance as cpu_wasserstein_distance
 from gtda.homology import CubicalPersistence
@@ -36,7 +37,7 @@ def multiple_process_calculate_wassertein_distance(predictions, gts, batch_size)
         # p.join()
 
     for process_this in mpPool.imap(calculate_wasserstein_distance, parameters):
-        results_these.append(process_this.copy())
+        results_these.append(process_this)
     return results_these
 
 
@@ -44,8 +45,13 @@ def calculate_wasserstein_distance(para):
     # Create a CubicalPersistence transformer
     # can only deal with h0 and h1
     prediction_volume=para[0]
-    if np.max(prediction_volume)<=1:
-        prediction_volume = (prediction_volume* 255).astype(np.int16)
+    prediction_binary_volume=np.zeros(prediction_volume.shape)
+    prediction_binary_volume[prediction_volume>0.5]=1
+    pred_background_edt = distance_transform_edt(prediction_binary_volume == 0)  # calculate the distance from backgroud to labelmembrane
+    # print(np.unique(background_edt.astype(int), return_counts=True))
+    pred_background_edt[pred_background_edt > 9] = 9
+    norm_pred_edt = pred_background_edt.astype(int)
+    # norm_pred_edt = (norm_pred_edt* 255).astype(np.int16)
     gt_persitent_diagram=para[1]
     # weight_for_loss=para[2]
     # mean_square_log_error_loss=para[3]
@@ -58,19 +64,20 @@ def calculate_wasserstein_distance(para):
     # print(prediction_volume.shape, 'max value', np.max(prediction_volume))
     start = time.time()
     # dgm1 = cp1.fit_transform_plot(prediction_volume[np.newaxis, ...])[0]
-    prediction_diagram = cp_pred.fit_transform(prediction_volume[np.newaxis, ...])[0]
+    prediction_diagram = cp_pred.fit_transform(norm_pred_edt[np.newaxis, ...])[0]
     assert len(prediction_diagram.shape) == 2
 
     end = time.time()
     print('time usage   ', end - start)
 
-    birth = gt_persitent_diagram[:, 0]
-    death = gt_persitent_diagram[:, 1]
-    gt_persitent_diagram = gt_persitent_diagram[np.abs(birth - death) > 3, :]
-
-    birth = prediction_diagram[:, 0]
-    death = prediction_diagram[:, 1]
-    prediction_diagram=prediction_diagram[np.abs(birth - death)>3, :]
+    # birth = gt_persitent_diagram[:, 0]
+    # death = gt_persitent_diagram[:, 1]
+    # gt_persitent_diagram = gt_persitent_diagram[np.abs(birth - death) > 3, :]
+    #
+    # birth = prediction_diagram[:, 0]
+    # death = prediction_diagram[:, 1]
+    # prediction_diagram=prediction_diagram[np.abs(birth - death)>3, :]
+    # print(gt_persitent_diagram.shape, prediction_diagram.shape)
 
     # cp2 = CubicalPersistence()
     # start = time.time()
@@ -82,84 +89,114 @@ def calculate_wasserstein_distance(para):
     # end = time.time()
     # print('time usage   ', end - start)
     # order 00000
+
+    # # ============calculate watterssin distance================================
+    # prediction_h_arr = prediction_diagram[:, 2].astype(int)
+    # pred_h0_num, pred_h1_num,pred_h2_num= np.unique(prediction_h_arr, return_counts=True)[1]
+    # gt_h_arr = gt_persitent_diagram[:, 2].astype(int)
+    # gt_h0_num, gt_h1_num,gt_h2_num = np.unique(gt_h_arr, return_counts=True)[1]
+    # if pred_h0_num > gt_h0_num:
+    #     # add h0 0 0 0 to the pd
+    #     gt_h0_arr=gt_persitent_diagram[:gt_h0_num,:]
+    #     gt_h12_arr=gt_persitent_diagram[gt_h0_num:,:]
+    #     # dgm2_arr_list = np.vsplit(gt_persitent_diagram, np.array([gt_h0_num, ]))
+    #     zero_arr_to_add = np.zeros((pred_h0_num - gt_h0_num, 3))
+    #     # dgm2_arr_list.insert(1, zero_arr_to_add)
+    #     gt_persitent_diagram = np.concatenate([gt_h0_arr,zero_arr_to_add,gt_h12_arr])
+    # elif pred_h0_num < gt_h0_num:
+    #     pred_h0_arr = prediction_diagram[:pred_h0_num, :]
+    #     pred_h12_arr = prediction_diagram[pred_h0_num:, :]
+    #     # dgm1_arr_list = np.vsplit(prediction_diagram, np.array([pred_h0_num, ]))
+    #     zero_arr_to_add = np.zeros((gt_h0_num - pred_h0_num, 3))
+    #     # dgm1_arr_list.insert(1, zero_arr_to_add)
+    #     prediction_diagram = np.concatenate([pred_h0_arr,zero_arr_to_add,pred_h12_arr])
+    # # order 111111111
+    # prediction_h_arr = prediction_diagram[:, 2].astype(int)
+    # pred_h0_num, pred_h1_num, pred_h2_num = np.unique(prediction_h_arr, return_counts=True)[1]
+    # gt_h_arr = gt_persitent_diagram[:, 2].astype(int)
+    # gt_h0_num, gt_h1_num, gt_h2_num = np.unique(gt_h_arr, return_counts=True)[1]
+    # if pred_h1_num > gt_h1_num:
+    #     gt_h01_arr = gt_persitent_diagram[:gt_h0_num+gt_h1_num, :]
+    #     # gt_h1_arr = gt_persitent_diagram[gt_h0_num:gt_h0_num+gt_h1_num, :]
+    #     gt_h2_arr = gt_persitent_diagram[gt_h0_num+gt_h1_num:, :]
+    #     # dgm2_arr_list = np.vsplit(gt_persitent_diagram, np.array([gt_h0_num, ]))
+    #     zero_arr_to_add = np.zeros((pred_h1_num - gt_h1_num, 3))
+    #     zero_arr_to_add[:, 2] = 1
+    #     # dgm2_arr_list.append(zero_arr_to_add)
+    #     gt_persitent_diagram = np.concatenate([gt_h01_arr,zero_arr_to_add,gt_h2_arr])
+    # elif pred_h1_num < gt_h1_num:
+    #     pred_h01_arr = prediction_diagram[:pred_h0_num+pred_h1_num, :]
+    #     # pred_h1_arr = prediction_diagram[pred_h0_num:pred_h0_num+pred_h1_num, :]
+    #     pred_h2_arr = prediction_diagram[pred_h0_num+pred_h1_num:, :]
+    #     # dgm1_arr_list = np.vsplit(prediction_diagram, np.array([pred_h0_num, ]))
+    #     zero_arr_to_add = np.zeros((gt_h1_num - pred_h1_num, 3))
+    #     zero_arr_to_add[:, 2] = 1
+    #     # dgm1_arr_list.append(zero_arr_to_add)
+    #     prediction_diagram = np.concatenate([pred_h01_arr,zero_arr_to_add,pred_h2_arr])
+    # # order 2222222222
+    # prediction_h_arr = prediction_diagram[:, 2].astype(int)
+    # pred_h0_num, pred_h1_num, pred_h2_num = np.unique(prediction_h_arr, return_counts=True)[1]
+    # gt_h_arr = gt_persitent_diagram[:, 2].astype(int)
+    # gt_h0_num, gt_h1_num, gt_h2_num = np.unique(gt_h_arr, return_counts=True)[1]
+    # if pred_h2_num > gt_h2_num:
+    #     # gt_h01_arr = gt_persitent_diagram[:gt_h0_num+gt_h1_num, :]
+    #     # gt_h1_arr = gt_persitent_diagram[gt_h1_num:gt_h2_num, :]
+    #     # gt_h3_arr = gt_persitent_diagram[gt_h0_num+gt_h1_num:, :]
+    #     # dgm2_arr_list = np.vsplit(gt_persitent_diagram, np.array([gt_h0_num, ]))
+    #     zero_arr_to_add = np.zeros((pred_h2_num - gt_h2_num, 3))
+    #     zero_arr_to_add[:, 2] = 2
+    #     # dgm2_arr_list.append(zero_arr_to_add)
+    #     gt_persitent_diagram = np.concatenate([gt_persitent_diagram,zero_arr_to_add])
+    # elif pred_h2_num < gt_h2_num:
+    #     # pred_h01_arr = prediction_diagram[:pred_h0_num+pred_h1_num, :]
+    #     # pred_h1_arr = prediction_diagram[pred_h1_num:pred_h2_num, :]
+    #     # pred_h3_arr = prediction_diagram[pred_h0_num+pred_h1_num:, :]
+    #     # dgm1_arr_list = np.vsplit(prediction_diagram, np.array([pred_h0_num, ]))
+    #     zero_arr_to_add = np.zeros((gt_h2_num - pred_h2_num, 3))
+    #     zero_arr_to_add[:, 2] = 2
+    #     # dgm1_arr_list.append(zero_arr_to_add)
+    #     prediction_diagram = np.concatenate([prediction_diagram,zero_arr_to_add])
+    #
+    # # print(dgm1.shape, dgm2.shape)
+    # # Create a PairwiseDistance transformer to calculate the Wasserstein distance
+    # pwd = PairwiseDistance(metric='wasserstein', metric_params={'p': 1})
+    # # filter_this=ForgetDimension()
+    # # # Calculate the Wasserstein distance between the persistence diagrams
+    # wasserstein_dist = pwd.fit_transform(np.array([prediction_diagram, gt_persitent_diagram]))
+    #
+    # # print(wasserstein_dist)
+    # # if weight_for_loss is None:
+    # #     weight_for_loss=1
+    # # if mean_square_log_error_loss is None:
+    # #     mean_square_log_error_loss=0
+    # return wasserstein_dist
+    # #  ================================================================================================
+
+    # ======================Bottleneck distance from GUDHI======================
+    print(prediction_diagram.shape,gt_persitent_diagram.shape)
     prediction_h_arr = prediction_diagram[:, 2].astype(int)
     pred_h0_num, pred_h1_num,pred_h2_num= np.unique(prediction_h_arr, return_counts=True)[1]
+    pred_h0_pd=prediction_diagram[:pred_h0_num,:2]
+    pred_h1_pd=prediction_diagram[pred_h0_num:pred_h0_num+pred_h1_num,:2]
+    pred_h2_pd=prediction_diagram[pred_h0_num+pred_h1_num:,:2]
+
     gt_h_arr = gt_persitent_diagram[:, 2].astype(int)
     gt_h0_num, gt_h1_num,gt_h2_num = np.unique(gt_h_arr, return_counts=True)[1]
-    if pred_h0_num > gt_h0_num:
-        # add h0 0 0 0 to the pd
-        gt_h0_arr=gt_persitent_diagram[:gt_h0_num,:]
-        gt_h12_arr=gt_persitent_diagram[gt_h0_num:,:]
-        # dgm2_arr_list = np.vsplit(gt_persitent_diagram, np.array([gt_h0_num, ]))
-        zero_arr_to_add = np.zeros((pred_h0_num - gt_h0_num, 3))
-        # dgm2_arr_list.insert(1, zero_arr_to_add)
-        gt_persitent_diagram = np.concatenate([gt_h0_arr,zero_arr_to_add,gt_h12_arr])
-    elif pred_h0_num < gt_h0_num:
-        pred_h0_arr = prediction_diagram[:pred_h0_num, :]
-        pred_h12_arr = prediction_diagram[pred_h0_num:, :]
-        # dgm1_arr_list = np.vsplit(prediction_diagram, np.array([pred_h0_num, ]))
-        zero_arr_to_add = np.zeros((gt_h0_num - pred_h0_num, 3))
-        # dgm1_arr_list.insert(1, zero_arr_to_add)
-        prediction_diagram = np.concatenate([pred_h0_arr,zero_arr_to_add,pred_h12_arr])
-    # order 111111111
-    prediction_h_arr = prediction_diagram[:, 2].astype(int)
-    pred_h0_num, pred_h1_num, pred_h2_num = np.unique(prediction_h_arr, return_counts=True)[1]
-    gt_h_arr = gt_persitent_diagram[:, 2].astype(int)
-    gt_h0_num, gt_h1_num, gt_h2_num = np.unique(gt_h_arr, return_counts=True)[1]
-    if pred_h1_num > gt_h1_num:
-        gt_h01_arr = gt_persitent_diagram[:gt_h0_num+gt_h1_num, :]
-        # gt_h1_arr = gt_persitent_diagram[gt_h0_num:gt_h0_num+gt_h1_num, :]
-        gt_h2_arr = gt_persitent_diagram[gt_h0_num+gt_h1_num:, :]
-        # dgm2_arr_list = np.vsplit(gt_persitent_diagram, np.array([gt_h0_num, ]))
-        zero_arr_to_add = np.zeros((pred_h1_num - gt_h1_num, 3))
-        zero_arr_to_add[:, 2] = 1
-        # dgm2_arr_list.append(zero_arr_to_add)
-        gt_persitent_diagram = np.concatenate([gt_h01_arr,zero_arr_to_add,gt_h2_arr])
-    elif pred_h1_num < gt_h1_num:
-        pred_h01_arr = prediction_diagram[:pred_h0_num+pred_h1_num, :]
-        # pred_h1_arr = prediction_diagram[pred_h0_num:pred_h0_num+pred_h1_num, :]
-        pred_h2_arr = prediction_diagram[pred_h0_num+pred_h1_num:, :]
-        # dgm1_arr_list = np.vsplit(prediction_diagram, np.array([pred_h0_num, ]))
-        zero_arr_to_add = np.zeros((gt_h1_num - pred_h1_num, 3))
-        zero_arr_to_add[:, 2] = 1
-        # dgm1_arr_list.append(zero_arr_to_add)
-        prediction_diagram = np.concatenate([pred_h01_arr,zero_arr_to_add,pred_h2_arr])
-    # order 2222222222
-    prediction_h_arr = prediction_diagram[:, 2].astype(int)
-    pred_h0_num, pred_h1_num, pred_h2_num = np.unique(prediction_h_arr, return_counts=True)[1]
-    gt_h_arr = gt_persitent_diagram[:, 2].astype(int)
-    gt_h0_num, gt_h1_num, gt_h2_num = np.unique(gt_h_arr, return_counts=True)[1]
-    if pred_h2_num > gt_h2_num:
-        # gt_h01_arr = gt_persitent_diagram[:gt_h0_num+gt_h1_num, :]
-        # gt_h1_arr = gt_persitent_diagram[gt_h1_num:gt_h2_num, :]
-        # gt_h3_arr = gt_persitent_diagram[gt_h0_num+gt_h1_num:, :]
-        # dgm2_arr_list = np.vsplit(gt_persitent_diagram, np.array([gt_h0_num, ]))
-        zero_arr_to_add = np.zeros((pred_h2_num - gt_h2_num, 3))
-        zero_arr_to_add[:, 2] = 2
-        # dgm2_arr_list.append(zero_arr_to_add)
-        gt_persitent_diagram = np.concatenate([gt_persitent_diagram,zero_arr_to_add])
-    elif pred_h2_num < gt_h2_num:
-        # pred_h01_arr = prediction_diagram[:pred_h0_num+pred_h1_num, :]
-        # pred_h1_arr = prediction_diagram[pred_h1_num:pred_h2_num, :]
-        # pred_h3_arr = prediction_diagram[pred_h0_num+pred_h1_num:, :]
-        # dgm1_arr_list = np.vsplit(prediction_diagram, np.array([pred_h0_num, ]))
-        zero_arr_to_add = np.zeros((gt_h2_num - pred_h2_num, 3))
-        zero_arr_to_add[:, 2] = 2
-        # dgm1_arr_list.append(zero_arr_to_add)
-        prediction_diagram = np.concatenate([prediction_diagram,zero_arr_to_add])
+    gt_h0_pd=gt_persitent_diagram[:gt_h0_num,:2]
+    gt_h1_pd=gt_persitent_diagram[gt_h0_num:gt_h0_num+gt_h1_num,:2]
+    gt_h2_pd=gt_persitent_diagram[gt_h0_num+gt_h1_num:,:2]
 
-    # print(dgm1.shape, dgm2.shape)
-    # Create a PairwiseDistance transformer to calculate the Wasserstein distance
-    pwd = PairwiseDistance(metric='wasserstein', metric_params={'p': 1})
-    # filter_this=ForgetDimension()
-    # # Calculate the Wasserstein distance between the persistence diagrams
-    wasserstein_dist = pwd.fit_transform(np.array([prediction_diagram, gt_persitent_diagram]))
-    # print(wasserstein_dist)
-    # if weight_for_loss is None:
-    #     weight_for_loss=1
-    # if mean_square_log_error_loss is None:
-    #     mean_square_log_error_loss=0
-    return wasserstein_dist
+
+    h0_bottleneck_dis=bottleneck_distance(pred_h0_pd,gt_h0_pd)
+    h1_bottleneck_dis=bottleneck_distance(pred_h1_pd,gt_h1_pd)
+    h2_bottleneck_dis=bottleneck_distance(pred_h2_pd,gt_h2_pd)
+    print(h0_bottleneck_dis,h1_bottleneck_dis,h2_bottleneck_dis)
+
+    return h0_bottleneck_dis+h1_bottleneck_dis+h2_bottleneck_dis
+
+
+
+
 
 
 # def calTopoLoss(pred_image, groundtruth_image, dimension):
@@ -196,14 +233,15 @@ def calculate_wasserstein_distance(para):
 def generate_ground_truth_pd(para):
     niigz_this_, sub_folder_this=para
     gt_data = nibabel.load(niigz_this_).get_fdata()
+    gt_data = (resize(gt_data, (256, 384, 128), mode='constant', cval=0, order=0,anti_aliasing=False))
     background_edt = distance_transform_edt(gt_data == 0)  # calculate the distance from backgroud to labelmembrane
     embryo_name_tp = '_'.join(os.path.basename(niigz_this_).split('.')[0].split('_')[:2])
 
     setproctitle.setproctitle("{} gt pd".format(embryo_name_tp))
     # print(np.unique(background_edt.astype(int), return_counts=True))
-    background_edt[background_edt > 5] = 5
-    norm_gt_edt = ((5 - background_edt) / 5).astype(
-        np.float64)  # the normalize distance from labelmembrane to backgroud
+    background_edt[background_edt > 9] = 9
+    background_edt=background_edt.astype(int)
+    # norm_gt_edt = (background_edt / 5).astype(np.float64)  # the normalize distance from labelmembrane to backgroud
     # norm_gt_edt_ = (norm_gt_edt*255).astype(np.int16)
     # print(np.unique(norm_gt_edt_,return_counts=True),norm_gt_edt_.shape)
     # interpolation.
@@ -215,8 +253,7 @@ def generate_ground_truth_pd(para):
     # 5: Bi - quintic
     # WE DO CALCULATE THE CUBICAL COMPLEXES ON THE GREYSCALE IMAGES/EDT IMAGES
     # for testing, z only could be 128, as well as the 4 step gpu memory problem
-    norm_gt_edt = (resize(norm_gt_edt, (256, 384, 128), mode='constant', cval=0, order=0,
-                          anti_aliasing=False) * 255).astype(np.int16)
+    # norm_gt_edt = (norm_gt_edt* 255).astype(np.int16)
 
     saving_npy = os.path.join(
         r'/home/cimda/zelinli/CellAtlas/DataSource/TrainingandEvaluation/{}/SegMembEDTPD'.format(sub_folder_this),
@@ -224,8 +261,8 @@ def generate_ground_truth_pd(para):
     start = time.time()
     cp2 = CubicalPersistence((0, 1, 2))
     print('calculating ground cubical complese using cpu!!!')
-    print(norm_gt_edt.shape, np.max(norm_gt_edt))
-    dgmgt = cp2.fit_transform(norm_gt_edt[np.newaxis, ...])[0]
+    print(background_edt.shape, np.max(background_edt))
+    dgmgt = cp2.fit_transform(background_edt[np.newaxis, ...])[0]
 
     # dgmgt = cp2.fit_transform_plot(norm_gt_edt[np.newaxis, ...])[0]
     print(dgmgt.shape)

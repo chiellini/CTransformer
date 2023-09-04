@@ -16,10 +16,11 @@ is_input_nuc_channel: True
 #criterion_kwargs:
 #  weight_type: square
 seed: 1024
-validating_restore_path: /home/cimda/zelinli/CellAtlas/ckpts/SwinUNETR_1_20230802/
+validating_restore_path: ./ckpts/SwinUNETR_1_20230904/
 
 get_memb: True
 get_cell: True
+is_connect_visdom: False
 
 # ====================validation during training=======================
 valid_data_dir: ./DataSource/TrainingandEvaluation/evaluation

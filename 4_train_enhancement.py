@@ -14,10 +14,11 @@ import torch.multiprocessing as mp
 import torch
 import torch.optim
 import torch.backends.cudnn as cudnn
+import torchmetrics
 from torch.utils.data import DataLoader
 import torch.nn
 from torchmetrics.functional import dice, cosine_similarity, mean_squared_log_error
-
+from torchmetrics.functional.classification import binary_accuracy
 # ------------------import user's package-------------
 import para_config.parser as parser_pack
 from networks.network_utils import count_network_parameters
@@ -48,7 +49,7 @@ this_parameters.add_argument('--show_loss_freq', default=2, type=int, help="freq
 
 ## parse arguments
 this_args = this_parameters.parse_args()
-integrated_args = parser_pack.ParserUse(this_args.cfg, log='training_enhancement_topologically').add_args(this_args)
+integrated_args = parser_pack.ParserUse(this_args.cfg, log=this_args.logging_suffix).add_args(this_args)
 # integrated_args.gpu = list(integrated_args.gpu)
 
 path_cpkts = integrated_args.makedir()
@@ -181,24 +182,41 @@ def main():
         assert output_pred.shape[1] == 1
         assert labeled_mem_nuc_gt.shape[1] == 1
 
-        loss_instance=torch.nn.BCELoss()
-        bce_loss = loss_instance(output_pred, labeled_mem_nuc_gt)
+        # cell_number_this = cell_numbers.sum() / len(cell_numbers)
+        weight_for_loss = (cell_numbers.clone().detach()/100).to(device)
+        # weight_for_loss = (torch.tensor(cell_numbers) / 100).to(device)
+        # print(weight_for_loss,output_pred.shape,labeled_mem_nuc_gt.shape)
+
+
+        loss_instance=torch.nn.BCELoss(reduction='none')
+
+        if integrated_args.get('criterion','bce_loss') == 'binary_accuracy':
+            b_acc_loss=torchmetrics.functional.classification.binary_accuracy(output_pred,labeled_mem_nuc_gt,multidim_average='samplewise')
+            b_acc_loss=b_acc_loss*weight_for_loss
+            binary_loss=torch.mean(b_acc_loss)
+        else:
+            bce_loss = loss_instance(output_pred, labeled_mem_nuc_gt)
+            bce_loss=torch.mean(bce_loss,[1,2,3,4])*weight_for_loss
+            binary_loss=torch.mean(bce_loss)
         # weight_for_loss = (raw_mem_nuc_transformed != 0).sum() / (raw_mem_nuc_transformed == 0).sum().to(device)
 
-        cell_number_this = cell_numbers.sum() / len(cell_numbers)
-        weight_for_loss = ((torch.tensor(cell_number_this) / 100)**2).to(device)
+
         # print(weight_for_loss)
 
         if integrated_args.get('is_loss_use_topo', False):
-
-            pd_loss = torch.mean(torch.from_numpy(np.array(
+            pd_loss=torch.from_numpy(np.array(
                 multiple_process_calculate_wassertein_distance(output_pred, gt_persistent_diagram_paths,
-                                                               integrated_args.batch_size)))).to(device)
-            loss = weight_for_loss * (0.005 * pd_loss + bce_loss)
-            logging.info(str(bce_loss)+ str(pd_loss))
+                                                               integrated_args.batch_size))).to(device)
+            # len_pd_loss=len(pd_loss.shape)
+            # pd_loss=torch.mean(pd_loss,range(len_pd_loss))*weight_for_loss
+            pd_loss=pd_loss*weight_for_loss
+
+            pd_loss = torch.mean(pd_loss)
+            loss = 0.1*pd_loss + binary_loss
+            logging.info(str(binary_loss)+ str(pd_loss)+str(loss))
         else:
-            loss = weight_for_loss * bce_loss
-            print(bce_loss)
+            loss =  binary_loss
+            print(binary_loss)
         #  backward
         this_optimizer.zero_grad()
         loss.backward()
@@ -207,7 +225,7 @@ def main():
         # =============================================================
         #   Show middle results
         if integrated_args.show_image_freq > 0 and (i % integrated_args.show_image_freq) == 0:
-            slice_num = raw_mem_nuc_transformed.shape[-1] // 2
+            slice_num = random.randint(raw_mem_nuc_transformed.shape[-1] // 4,raw_mem_nuc_transformed.shape[-1] // 4*3)
             showing_randon_b=random.randint(0,integrated_args.batch_size-1)
             output_binary=torch.zeros(output_pred[showing_randon_b, 0, :, :, slice_num].shape)
             output_binary[output_pred[showing_randon_b, 0, :, :, slice_num]>0.5]=1

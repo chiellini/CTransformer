@@ -14,7 +14,7 @@ net_params: # network parameters - import
 is_input_nuc_channel: True
 
 seed: 1024
-validating_restore_path: /home/cimda/zelinli/CellAtlas/ckpts/DMFNet_1_20230904/
+validating_restore_path: ./ckpts/DMFNet_1_20230904/
 
 get_memb: True
 get_cell: True
