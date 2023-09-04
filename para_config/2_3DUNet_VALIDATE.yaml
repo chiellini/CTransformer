@@ -31,7 +31,7 @@ valid_save_freq: 100     # validation and save tmp model should be the same
 valid_dataset_name: NiigzValidateDataset
 valid_transforms: # for validation
   Compose([
-    Resize((256, 352, 224)),
+    Resize((256, 384, 128)),
     NumpyType((np.float32, np.float32, np.float32, np.float32))
     ])
 
