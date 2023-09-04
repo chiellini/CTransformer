@@ -92,10 +92,10 @@ def validate_cell_seg_assembly(this_arg):
 
     # Read images and convert it to numpy array.
     gdth_img = sitk.ReadImage(segCell_gt_file_path)
-    gdth_np = sitk.GetArrayFromImage(gdth_img)
+    gdth_np = sitk.GetArrayFromImage(gdth_img).astype(np.int16)
 
     pred_img = sitk.ReadImage(segCell_pred_file_path)
-    pred_np = sitk.GetArrayFromImage(pred_img)  # note: image shape order: (z,y,x)
+    pred_np = sitk.GetArrayFromImage(pred_img).astype(np.int16)  # note: image shape order: (z,y,x)
 
     spacing = np.array(list(reversed(pred_img.GetSpacing())))  # note: after reverseing,  spacing order =(z,y,x)
     labels = list(np.unique(pred_np))[1:]

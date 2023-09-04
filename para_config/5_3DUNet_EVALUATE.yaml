@@ -19,7 +19,7 @@ seed: 1024
 validating_restore_path: /home/cimda/zelinli/CellAtlas/ckpts/UNet_4_no_topo
 
 get_memb: True
-get_cell: True
+get_cell: False
 
 # ====================validation during training=======================
 valid_data_dir: ./DataSource/TrainingandEvaluation/evaluation
