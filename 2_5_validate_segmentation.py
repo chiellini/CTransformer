@@ -49,7 +49,7 @@ this_args = this_parameters.parse_args()
 integrated_args = parser_pack.ParserUse(this_args.cfg, log=this_args.logging_suffix).add_args(this_args)
 # integrated_args.gpu = list(integrated_args.gpu)
 
-path_cpkts = integrated_args.makedir()
+# path_cpkts = integrated_args.makedir()
 
 if integrated_args.is_connet_visdom and (integrated_args.show_image_freq > 0 or integrated_args.show_loss_freq > 0):
     visualizer = Visualizer(1)

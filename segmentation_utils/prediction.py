@@ -181,6 +181,7 @@ def validating_seg_memb(validation_dataloader, model, gpu_device, savepath, embr
         raw_memb = data[0]
         gt_memb = data[1].to(gpu_device)
         raw_image_shape = data[2]
+        raw_image_shape=np.array((raw_image_shape[0][0],raw_image_shape[1][0],raw_image_shape[2][0]))
         #  go through the network
         start_time = time.time()
         pred_bins = model(raw_memb.to(gpu_device))
@@ -193,10 +194,10 @@ def validating_seg_memb(validation_dataloader, model, gpu_device, savepath, embr
         #     pred_bin = delete_isolate_labels(pred_bin)
         #     pred_bin = pred_bin.argmax(1)  # [channel, height, width, depth]
 
-        #  binary prediction
         pred_memb = pred_memb[0, 0, :, :, :]
         #
         pred_memb_resized = pred_memb.cpu().numpy().transpose([1, 2, 0])
+
         pred_memb_resized = resize(pred_memb_resized.astype(float), raw_image_shape, mode='constant', cval=0, order=0,
                                    anti_aliasing=False)
 
