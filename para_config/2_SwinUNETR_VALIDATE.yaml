@@ -3,7 +3,7 @@
 # =================================
 workflow_step: 2_VALIDATE
 
-net: SwinUNETR_1_20230802 #  Network used for training.
+net: SwinUNETR #  Network used for training.
 net_params: # network parameters - import
   img_size: (128,128,128)
   in_channels: 2 # MRI have 4, now we are using raw_memb, raw_nuc, waiting pixel_to_nuc_dis
