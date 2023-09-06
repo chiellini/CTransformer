@@ -16,10 +16,10 @@ net_params: # network parameters - import
 is_input_nuc_channel: True
 
 seed: 1024
-validating_restore_path: /home/cimda/zelinli/CellAtlas/ckpts/UNet_4_no_topo
+validating_restore_path: /home/cimda/zelinli/CellAtlas/ckpts/UNet_4_topo_bce_0.5
 
 get_memb: True
-get_cell: False
+get_cell: True
 
 # ====================validation during training=======================
 valid_data_dir: ./DataSource/TrainingandEvaluation/evaluation
@@ -33,5 +33,5 @@ valid_transforms: # for validation
 
 
 # =============Necessary parameters for dataset and membrane2cell=========================
-is_nuc_labelled: True
+is_nuc_labelled: True # NOT JUST IN cell evaluation, also related to the binary segmentation or edt segmentation!
 mem_edt_threshold: 9 # 15 is from jf, I think it is good before 200-cell stage, maybe try 31

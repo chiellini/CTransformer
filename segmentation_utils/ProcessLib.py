@@ -104,7 +104,7 @@ def instance_segmentation_watershed(para):
 
         pass
     elif not args.get('is_nuc_labelled', False):
-        # Traditional method, using no nuclei positions to automatically segment the early embryo
+        # Using clustering and
         print('binary membrane ->> instance segmentation is_nuc_labelled False')
         image0=nib_load(file_path)
         # Check input is binary image

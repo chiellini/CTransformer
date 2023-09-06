@@ -6,7 +6,7 @@ seg_membrane_input_root: ./OutputData/SwinUNETR_testing/training
 seed: 1024
 workers: 8
 
-restore: /home/cimda/zelinli/CellAtlas/ckpts/UNet_4_no_topo/model_epoch_99.pth
+restore: ./ckpts/UNet/model_epoch_148.pth
 # ===============================================================
 net: UNet #  Network used for training.
 net_params: # network parameters - import
@@ -32,7 +32,7 @@ opt_params:
   weight_decay: 1e-5
   amsgrad: true
 
-criterion: binary_accuracy
+#criterion: binary_accuracy
 train_transforms: # for training, 0.75 of the raw, which is a compromise
   Compose([
     Resize((256, 384, 128)),

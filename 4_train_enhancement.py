@@ -30,7 +30,7 @@ from data_utils.sampler import CycleSampler, RandomSampler
 from data_utils.data_util_func import init_fn
 # from train_utils.loss_func import calTopoLoss
 from train_utils.criterions import mse_loss, generalized_dice_loss, torch_mse_log_loss
-from train_utils.topological_func import multiple_process_calculate_wassertein_distance, calculate_wasserstein_distance
+from train_utils.topological_func import multiple_process_4_calculate_ph_distance
 from train_utils.validation_during_training import validate_memb_seg_assembly
 
 cudnn.benchmark = True  # let auto-tuner find the most efficient network (used in fixed network.)
@@ -183,18 +183,21 @@ def main():
         assert labeled_mem_nuc_gt.shape[1] == 1
 
         # cell_number_this = cell_numbers.sum() / len(cell_numbers)
-        weight_for_loss = (cell_numbers.clone().detach()/100).to(device)
+        # using betti number of hole (2), no need to use weight here
+        weight_for_loss = torch.from_numpy(np.array([1,1,1,1,1,1,1,1]).astype(float)).to(device)
+
+        # weight_for_loss = (cell_numbers.clone().detach()/100).to(device)
         # weight_for_loss = (torch.tensor(cell_numbers) / 100).to(device)
         # print(weight_for_loss,output_pred.shape,labeled_mem_nuc_gt.shape)
 
 
-        loss_instance=torch.nn.BCELoss(reduction='none')
 
         if integrated_args.get('criterion','bce_loss') == 'binary_accuracy':
             b_acc_loss=torchmetrics.functional.classification.binary_accuracy(output_pred,labeled_mem_nuc_gt,multidim_average='samplewise')
             b_acc_loss=b_acc_loss*weight_for_loss
-            binary_loss=torch.mean(b_acc_loss)
+            binary_loss=torch.mean(b_acc_loss).to(device)
         else:
+            loss_instance = torch.nn.BCELoss(reduction='none')
             bce_loss = loss_instance(output_pred, labeled_mem_nuc_gt)
             bce_loss=torch.mean(bce_loss,[1,2,3,4])*weight_for_loss
             binary_loss=torch.mean(bce_loss)
@@ -205,14 +208,16 @@ def main():
 
         if integrated_args.get('is_loss_use_topo', False):
             pd_loss=torch.from_numpy(np.array(
-                multiple_process_calculate_wassertein_distance(output_pred, gt_persistent_diagram_paths,
-                                                               integrated_args.batch_size))).to(device)
+                multiple_process_4_calculate_ph_distance(output_pred, gt_persistent_diagram_paths,
+                                                         integrated_args.batch_size)).astype(float)).to(device)
             # len_pd_loss=len(pd_loss.shape)
             # pd_loss=torch.mean(pd_loss,range(len_pd_loss))*weight_for_loss
+            print(pd_loss)
             pd_loss=pd_loss*weight_for_loss
-
             pd_loss = torch.mean(pd_loss)
-            loss = 0.1*pd_loss + binary_loss
+            print(pd_loss)
+
+            loss = 0.01*pd_loss + binary_loss
             logging.info(str(binary_loss)+ str(pd_loss)+str(loss))
         else:
             loss =  binary_loss
@@ -224,25 +229,25 @@ def main():
 
         # =============================================================
         #   Show middle results
-        if integrated_args.show_image_freq > 0 and (i % integrated_args.show_image_freq) == 0:
-            slice_num = random.randint(raw_mem_nuc_transformed.shape[-1] // 4,raw_mem_nuc_transformed.shape[-1] // 4*3)
-            showing_randon_b=random.randint(0,integrated_args.batch_size-1)
-            output_binary=torch.zeros(output_pred[showing_randon_b, 0, :, :, slice_num].shape)
-            output_binary[output_pred[showing_randon_b, 0, :, :, slice_num]>0.5]=1
-            image_dict = dict(Raw1=raw_mem_nuc_transformed[showing_randon_b, 0, :, :, slice_num].float(),
-                              Raw2=raw_mem_nuc_transformed[showing_randon_b, 1, :, :, slice_num].float(),
-                              target=labeled_mem_nuc_gt[showing_randon_b, 0, :, :, slice_num].float(),
-                              output_pred=output_pred[showing_randon_b, 0, :, :, slice_num].float(),
-                              output_binary=output_binary)
+        # if integrated_args.show_image_freq > 0 and (i % integrated_args.show_image_freq) == 0:
+        slice_num = random.randint(raw_mem_nuc_transformed.shape[-1] // 4,raw_mem_nuc_transformed.shape[-1] // 4*3)
+        showing_randon_b=random.randint(0,integrated_args.batch_size-1)
+        output_binary=torch.zeros(output_pred[showing_randon_b, 0, :, :, slice_num].shape)
+        output_binary[output_pred[showing_randon_b, 0, :, :, slice_num]>0.2]=1
+        image_dict = dict(Raw1=raw_mem_nuc_transformed[showing_randon_b, 0, :, :, slice_num].float(),
+                          Raw2=raw_mem_nuc_transformed[showing_randon_b, 1, :, :, slice_num].float(),
+                          target=labeled_mem_nuc_gt[showing_randon_b, 0, :, :, slice_num].float(),
+                          output_pred=output_pred[showing_randon_b, 0, :, :, slice_num].float(),
+                          output_binary=output_binary)
 
-            visualizer.show_current_images(image_dict)
-
+        visualizer.show_current_images(image_dict)
+        visualizer.plot_current_losses(progress_ratio=(i + 1) / enum_batches,
+                                       losses=dict(loss=loss.item()))
         if integrated_args.show_loss_freq > 0 and (i % integrated_args.show_loss_freq) == 0:
             # cosine_similarity_ = cosine_similarity(output_pred, labeled_mem_nuc_gt)
             logging.info("Iter {0:}, Epoch {1:.4f}, Loss {2:.7f}".format(i + 1, (
                     i + 1) / enum_batches, loss.item()))
-            visualizer.plot_current_losses(progress_ratio=(i + 1) / enum_batches,
-                                           losses=dict(loss=loss.item()))
+
         # =============================================================
 
         #  ===============save trained model and test it if it is the best model==========

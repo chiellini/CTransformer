@@ -3,8 +3,9 @@ import multiprocessing as mp
 import nibabel
 import numpy as np
 import setproctitle
-
-from scipy.ndimage import distance_transform_edt
+from skimage.transform import resize
+import os
+from scipy.ndimage import distance_transform_edt,binary_dilation
 
 # from scipy.ndimage.morphology import distance_transform_edt
 import time
@@ -13,46 +14,80 @@ from gudhi.bottleneck import bottleneck_distance
 # from gudhi import CubicalComplex as cpu_CubicalComplex
 # from gudhi.wasserstein import wasserstein_distance as cpu_wasserstein_distance
 from gtda.homology import CubicalPersistence
-from gtda.diagrams import PairwiseDistance, ForgetDimension, Filtering
+from gtda.diagrams import Scaler
+from gtda.images import RadialFiltration
 
 from utils.data_io import nib_save, check_folder
 
+def multiple_process_1_calculate_ph_distance(predictions, gts, batch_size):
+    parameters=[]
+    results_these = []
+    prediction_volumes = predictions.cpu().detach().numpy().astype(np.float64)
+    gt_volumes= gts.cpu().detach().numpy().astype(np.uint8)
 
-def multiple_process_calculate_wassertein_distance(predictions, gts, batch_size):
+    mp_cpu_num = int(batch_size)
+    print('all cpu process is ', mp.cpu_count(), 'we created ', mp_cpu_num,' to calculate cubical persistemce')
+    mpPool = mp.Pool(mp_cpu_num)
+    for batch_idx in range(mp_cpu_num):
+        if int(os.path.basename(gts[batch_idx]).split('.')[0].split('_')[1]) > 100:
+            dilation_iter_n = 1
+        elif int(os.path.basename(gts[batch_idx]).split('.')[0].split('_')[1]) < 50:
+            dilation_iter_n = 5
+        else:
+            dilation_iter_n = 2
+        # parameters.append([embryo_name, file_name, embryo_average_mask, args.is_nuc_labelled,args.get('mem_edt_threshold', None),args.predict_data_path])
+        parameters.append([prediction_volumes[batch_idx, 0, :, :, :], gt_volumes[batch_idx, 0, :, :, :],dilation_iter_n])
+
+    for process_this in mpPool.imap(calculate_ph_distance_1, parameters):
+        results_these.append(process_this)
+    return results_these
+def multiple_process_4_calculate_ph_distance(predictions, gts, batch_size):
     parameters=[]
     results_these = []
     prediction_volumes = predictions.cpu().detach().numpy().astype(np.float64)
 
 
     mp_cpu_num = int(batch_size)
-    print('all cpu process is ', mp.cpu_count(), 'we created ', mp_cpu_num)
+    print('all cpu process is ', mp.cpu_count(), 'we created ', mp_cpu_num,' to calculate cubical persistemce')
     mpPool = mp.Pool(mp_cpu_num)
     for batch_idx in range(batch_size):
+        if int(os.path.basename(gts[batch_idx]).split('.')[0].split('_')[1]) > 100:
+            dilation_iter_n = 1
+        elif int(os.path.basename(gts[batch_idx]).split('.')[0].split('_')[1]) < 50:
+            dilation_iter_n = 5
+        else:
+            dilation_iter_n = 2
         # parameters.append([embryo_name, file_name, embryo_average_mask, args.is_nuc_labelled,args.get('mem_edt_threshold', None),args.predict_data_path])
-        parameters.append([prediction_volumes[batch_idx, 0, :, :, :], np.load(gts[batch_idx])])
+        parameters.append([prediction_volumes[batch_idx, 0, :, :, :], np.load(gts[batch_idx]),dilation_iter_n])
         # q = mp.Queue()
         # p = mp.Process(target=calculate_wasserstein_distance, args=(q,prediction_volumes[batch_idx, 0, :, :, :], np.load(gts[batch_idx]),))
         # p.start()
         # results_these.append(q.get().copy())  # prints "[42, None, 'hello']"
         # p.join()
 
-    for process_this in mpPool.imap(calculate_wasserstein_distance, parameters):
+    for process_this in mpPool.imap(calculate_ph_distance_4, parameters):
         results_these.append(process_this)
     return results_these
 
 
-def calculate_wasserstein_distance(para):
+def calculate_ph_distance_4(para):
     # Create a CubicalPersistence transformer
     # can only deal with h0 and h1
     prediction_volume=para[0]
-    prediction_binary_volume=np.zeros(prediction_volume.shape)
-    prediction_binary_volume[prediction_volume>0.5]=1
-    pred_background_edt = distance_transform_edt(prediction_binary_volume == 0)  # calculate the distance from backgroud to labelmembrane
-    # print(np.unique(background_edt.astype(int), return_counts=True))
-    pred_background_edt[pred_background_edt > 9] = 9
-    norm_pred_edt = pred_background_edt.astype(int)
-    # norm_pred_edt = (norm_pred_edt* 255).astype(np.int16)
     gt_persitent_diagram=para[1]
+    dilation_iter_n=para[2]
+    prediction_binary_volume=np.zeros(prediction_volume.shape)
+    prediction_binary_volume[prediction_volume>0.2]=1
+
+    prediction_binary_volume = binary_dilation(prediction_binary_volume, iterations=dilation_iter_n)
+    radial_filtration = RadialFiltration(center=np.array([10, 10, 10]))
+    pred_volume_filtration = radial_filtration.fit_transform(prediction_binary_volume[np.newaxis, ...])
+
+    # pred_background_edt = distance_transform_edt(prediction_binary_volume == 0)  # calculate the distance from backgroud to labelmembrane
+    # # print(np.unique(background_edt.astype(int), return_counts=True))
+    # pred_background_edt[pred_background_edt > 9] = 9
+    # norm_pred_edt = pred_background_edt.astype(int)
+    # norm_pred_edt = (norm_pred_edt* 255).astype(np.int16)
     # weight_for_loss=para[2]
     # mean_square_log_error_loss=para[3]
 
@@ -60,24 +95,27 @@ def calculate_wasserstein_distance(para):
     # array2=array2-0.02+np.random.uniform(low=-0.01, high=0.01, size=array2.shape)
     cp_pred = CubicalPersistence((0,1,2))
     # Compute the persistence diagrams for the input tensors
-    print('calculating pred cubical complese using cpu!!!')
+    # print('calculating pred cubical complese using cpu!!!')
     # print(prediction_volume.shape, 'max value', np.max(prediction_volume))
     start = time.time()
     # dgm1 = cp1.fit_transform_plot(prediction_volume[np.newaxis, ...])[0]
-    prediction_diagram = cp_pred.fit_transform(norm_pred_edt[np.newaxis, ...])[0]
-    assert len(prediction_diagram.shape) == 2
+    prediction_diagram = cp_pred.fit_transform(pred_volume_filtration)
+    assert len(prediction_diagram.shape) == 3
+
+    scaler = Scaler()
+    scaled_pred_cubical_pd = scaler.fit_transform(prediction_diagram)[0]
 
     end = time.time()
     print('time usage   ', end - start)
 
     # birth = gt_persitent_diagram[:, 0]
     # death = gt_persitent_diagram[:, 1]
-    # gt_persitent_diagram = gt_persitent_diagram[np.abs(birth - death) > 3, :]
+    # gt_persitent_diagram = gt_persitent_diagram[np.abs(birth - death) > 0.1, :]
     #
-    # birth = prediction_diagram[:, 0]
-    # death = prediction_diagram[:, 1]
-    # prediction_diagram=prediction_diagram[np.abs(birth - death)>3, :]
-    # print(gt_persitent_diagram.shape, prediction_diagram.shape)
+    # birth = scaled_pred_cubical_pd[:, 0]
+    # death = scaled_pred_cubical_pd[:, 1]
+    # scaled_pred_cubical_pd=scaled_pred_cubical_pd[np.abs(birth - death)>0.1, :]
+    # print(gt_persitent_diagram.shape, scaled_pred_cubical_pd.shape)
 
     # cp2 = CubicalPersistence()
     # start = time.time()
@@ -173,12 +211,14 @@ def calculate_wasserstein_distance(para):
     # #  ================================================================================================
 
     # ======================Bottleneck distance from GUDHI======================
-    print(prediction_diagram.shape,gt_persitent_diagram.shape)
-    prediction_h_arr = prediction_diagram[:, 2].astype(int)
-    pred_h0_num, pred_h1_num,pred_h2_num= np.unique(prediction_h_arr, return_counts=True)[1]
-    pred_h0_pd=prediction_diagram[:pred_h0_num,:2]
-    pred_h1_pd=prediction_diagram[pred_h0_num:pred_h0_num+pred_h1_num,:2]
-    pred_h2_pd=prediction_diagram[pred_h0_num+pred_h1_num:,:2]
+    print(scaled_pred_cubical_pd.shape,gt_persitent_diagram.shape)
+    prediction_h_arr = scaled_pred_cubical_pd[:, 2].astype(int)
+    # pd_d_list=
+
+    pred_h0_num, pred_h1_num,pred_h2_num=np.unique(prediction_h_arr, return_counts=True)[1]
+    pred_h0_pd=scaled_pred_cubical_pd[:pred_h0_num,:2]
+    pred_h1_pd=scaled_pred_cubical_pd[pred_h0_num:pred_h0_num+pred_h1_num,:2]
+    pred_h2_pd=scaled_pred_cubical_pd[pred_h0_num+pred_h1_num:,:2]
 
     gt_h_arr = gt_persitent_diagram[:, 2].astype(int)
     gt_h0_num, gt_h1_num,gt_h2_num = np.unique(gt_h_arr, return_counts=True)[1]
@@ -186,61 +226,103 @@ def calculate_wasserstein_distance(para):
     gt_h1_pd=gt_persitent_diagram[gt_h0_num:gt_h0_num+gt_h1_num,:2]
     gt_h2_pd=gt_persitent_diagram[gt_h0_num+gt_h1_num:,:2]
 
-
+    #
     h0_bottleneck_dis=bottleneck_distance(pred_h0_pd,gt_h0_pd)
     h1_bottleneck_dis=bottleneck_distance(pred_h1_pd,gt_h1_pd)
     h2_bottleneck_dis=bottleneck_distance(pred_h2_pd,gt_h2_pd)
-    print(h0_bottleneck_dis,h1_bottleneck_dis,h2_bottleneck_dis)
+    print(pred_h2_num,gt_h2_num,abs(pred_h2_num-gt_h2_num),h0_bottleneck_dis,h1_bottleneck_dis,h2_bottleneck_dis)
+    #
+    # return h2_bottleneck_dis
 
-    return h0_bottleneck_dis+h1_bottleneck_dis+h2_bottleneck_dis
-
-
-
-
+    return abs(pred_h2_num-gt_h2_num)
 
 
-# def calTopoLoss(pred_image, groundtruth_image, dimension):
-#     print(pred_image.shape, groundtruth_image.shape)
-#     assert pred_image.shape == groundtruth_image.shape
-#     # # assert len(pred_image.shape) <= dimension+1
-#     # if not is_cpu:
-#     #     # https://pytorch-topological.readthedocs.io/en/latest/nn.html
-#     cubical_complex1 = CubicalComplex(dim=dimension)
-#     topo_distance_calculator = WassersteinDistance(q=1)
-#     print('calculating pred cubical complese!!!')
-#     start = time.time()
-#     pers_info_pred = cubical_complex1(pred_image.squeeze())
-#
-#     end = time.time()
-#     print('time usage   ', end - start)
-#
-#     print('calculating ground cubical complese!!!')
-#     start = time.time()
-#     cubical_complex2 = CubicalComplex(dim=dimension)
-#
-#     pers_info_true = cubical_complex2(groundtruth_image.squeeze())
-#     end = time.time()
-#     print('time usage   ', end - start)
-#
-#     # if pred_image.shape[0]>1:
-#     topo_losses = torch.stack([
-#         topo_distance_calculator(pred_batch, true_batch)
-#         for pred_batch, true_batch in zip(pers_info_pred, pers_info_true)
-#     ])
-#     topo_loss = topo_losses.mean()
-#     return topo_loss
+def calculate_ph_distance_1(para):
+    # Create a CubicalPersistence transformer
+    # can only deal with h0 and h1
+    prediction_volume=para[0]
+    gt_binary_volume=para[1]
+    dilation_iter_n=para[2]
+    prediction_binary_volume=np.zeros(prediction_volume.shape)
+    prediction_binary_volume[prediction_volume>0.9]=1
 
+    prediction_binary_volume = binary_dilation(prediction_binary_volume, iterations=dilation_iter_n)
+    radial_filtration = RadialFiltration(center=np.array([10, 10, 10]))
+    pred_volume_filtration = radial_filtration.fit_transform(prediction_binary_volume[np.newaxis, ...])
+
+    gt_binary_volume = binary_dilation(gt_binary_volume, iterations=dilation_iter_n)
+    radial_filtration = RadialFiltration(center=np.array([10, 10, 10]))
+    gt_volume_filtration = radial_filtration.fit_transform(gt_binary_volume[np.newaxis, ...])
+
+    q = mp.Queue()
+    processes = []
+    rets = []
+    p_pred=mp.Process(target=mp_calculate_ph, args=(q,pred_volume_filtration,))
+    processes.append(p_pred)
+    p_pred.start()
+    p_gt=mp.Process(target=mp_calculate_ph, args=(q,gt_volume_filtration,))
+    processes.append(p_gt)
+    p_gt.start()
+    for p in processes:
+        ret = q.get()  # will block
+        rets.append(ret)
+    for p in processes:
+        p.join()
+    scaled_pred_cubical_pd=rets[0]
+    gt_persitent_diagram=rets[1]
+
+    # ======================Bottleneck distance from GUDHI======================
+    print(scaled_pred_cubical_pd.shape,gt_persitent_diagram.shape)
+    prediction_h_arr = scaled_pred_cubical_pd[:, 2].astype(int)
+    pred_h0_num, pred_h1_num,pred_h2_num= np.unique(prediction_h_arr, return_counts=True)[1]
+    pred_h0_pd=scaled_pred_cubical_pd[:pred_h0_num,:2]
+    pred_h1_pd=scaled_pred_cubical_pd[pred_h0_num:pred_h0_num+pred_h1_num,:2]
+    pred_h2_pd=scaled_pred_cubical_pd[pred_h0_num+pred_h1_num:,:2]
+
+    gt_h_arr = gt_persitent_diagram[:, 2].astype(int)
+    gt_h0_num, gt_h1_num,gt_h2_num = np.unique(gt_h_arr, return_counts=True)[1]
+    gt_h0_pd=gt_persitent_diagram[:gt_h0_num,:2]
+    gt_h1_pd=gt_persitent_diagram[gt_h0_num:gt_h0_num+gt_h1_num,:2]
+    gt_h2_pd=gt_persitent_diagram[gt_h0_num+gt_h1_num:,:2]
+
+    #
+    h0_bottleneck_dis=bottleneck_distance(pred_h0_pd,gt_h0_pd)
+    h1_bottleneck_dis=bottleneck_distance(pred_h1_pd,gt_h1_pd)
+    h2_bottleneck_dis=bottleneck_distance(pred_h2_pd,gt_h2_pd)
+    print(pred_h2_num,gt_h2_num,h0_bottleneck_dis,h1_bottleneck_dis,h2_bottleneck_dis)
+
+    return h2_bottleneck_dis
+
+def mp_calculate_ph(queue,volume_filtration):
+    cp_pred = CubicalPersistence((0, 1, 2))
+    start = time.time()
+    ph = cp_pred.fit_transform(volume_filtration)
+    assert len(ph.shape) == 3
+    scaler = Scaler()
+    scaled_cubical_pd = scaler.fit_transform(ph)[0]
+    end = time.time()
+    print('time usage   ', end - start)
+    queue.put(scaled_cubical_pd)
 def generate_ground_truth_pd(para):
     niigz_this_, sub_folder_this=para
     gt_data = nibabel.load(niigz_this_).get_fdata()
-    gt_data = (resize(gt_data, (256, 384, 128), mode='constant', cval=0, order=0,anti_aliasing=False))
-    background_edt = distance_transform_edt(gt_data == 0)  # calculate the distance from backgroud to labelmembrane
+    gt_data = resize(gt_data, (256, 384, 128), mode='constant', cval=0, order=0, anti_aliasing=False)
+
+    if int(os.path.basename(niigz_this_).split('_')[1]) > 100:
+        dilation_iter_n = 1
+    elif int(os.path.basename(niigz_this_).split('_')[1]) < 50:
+        dilation_iter_n = 5
+    else:
+        dilation_iter_n = 2
+    gt_data = binary_dilation(gt_data, iterations=dilation_iter_n)
+
+    # background_edt = distance_transform_edt(gt_data == 0)  # calculate the distance from backgroud to labelmembrane
     embryo_name_tp = '_'.join(os.path.basename(niigz_this_).split('.')[0].split('_')[:2])
 
-    setproctitle.setproctitle("{} gt pd".format(embryo_name_tp))
+    # setproctitle.setproctitle("{} gt pd".format(embryo_name_tp))
     # print(np.unique(background_edt.astype(int), return_counts=True))
-    background_edt[background_edt > 9] = 9
-    background_edt=background_edt.astype(int)
+    # background_edt[background_edt > 9] = 9
+    # background_edt=background_edt.astype(int)
     # norm_gt_edt = (background_edt / 5).astype(np.float64)  # the normalize distance from labelmembrane to backgroud
     # norm_gt_edt_ = (norm_gt_edt*255).astype(np.int16)
     # print(np.unique(norm_gt_edt_,return_counts=True),norm_gt_edt_.shape)
@@ -254,29 +336,38 @@ def generate_ground_truth_pd(para):
     # WE DO CALCULATE THE CUBICAL COMPLEXES ON THE GREYSCALE IMAGES/EDT IMAGES
     # for testing, z only could be 128, as well as the 4 step gpu memory problem
     # norm_gt_edt = (norm_gt_edt* 255).astype(np.int16)
+    radial_filtration = RadialFiltration(center=np.array([1, 1, 1]))
+    volume_filtration = radial_filtration.fit_transform(gt_data[np.newaxis, ...])
 
+    # print(volume_filtration.shape)
     saving_npy = os.path.join(
         r'/home/cimda/zelinli/CellAtlas/DataSource/TrainingandEvaluation/{}/SegMembEDTPD'.format(sub_folder_this),
         embryo_name_tp + '.npy')
     start = time.time()
     cp2 = CubicalPersistence((0, 1, 2))
-    print('calculating ground cubical complese using cpu!!!')
-    print(background_edt.shape, np.max(background_edt))
-    dgmgt = cp2.fit_transform(background_edt[np.newaxis, ...])[0]
+    # print('calculating ground cubical complese using cpu!!!')
+    print(volume_filtration.shape, np.max(volume_filtration))
+    volume_cubical_pd = cp2.fit_transform(volume_filtration)
 
-    # dgmgt = cp2.fit_transform_plot(norm_gt_edt[np.newaxis, ...])[0]
-    print(dgmgt.shape)
+    # dgmgt = cp2.fit_transform_plot(background_edt[np.newaxis, ...])[0]
     end = time.time()
-    print(os.path.basename(saving_npy), 'EDT time usage   ', end - start)
+    gt_h_arr = volume_cubical_pd[0,:, 2].astype(int)
+    gt_h0_num, gt_h1_num, gt_h2_num = np.unique(gt_h_arr, return_counts=True)[1]
+    print(os.path.basename(saving_npy), 'EDT time usage   ', end - start,volume_cubical_pd.shape,' hole (2) number ', gt_h2_num)
+
+    scaler = Scaler()
+    scaled_cubical_pd = scaler.fit_transform(volume_cubical_pd)[0]
+    # print(os.path.basename(saving_npy),)
+
+    # print()
     check_folder(saving_npy)
-    np.save(saving_npy, dgmgt)
+    np.save(saving_npy, scaled_cubical_pd)
 
 
 if __name__ == "__main__":
-    from skimage.transform import resize
-    import os
 
-    mp_cpu_num = int(24)
+
+    mp_cpu_num = int(48)
     print('all cpu process is ', mp.cpu_count(), 'we created ', mp_cpu_num)
     mpPool = mp.Pool(mp_cpu_num)
     pd_gt_parameters=[]
@@ -289,7 +380,8 @@ if __name__ == "__main__":
             pd_gt_parameters.append([niigz_this,sub_folder])
     print(pd_gt_parameters,len(pd_gt_parameters))
     for process_this in mpPool.imap(generate_ground_truth_pd, pd_gt_parameters):
-        print(process_this)
+        pass
+        # print(process_this)
         # results_these.append(process_this.copy())
 
 

@@ -177,13 +177,23 @@ def main():
         # print(output_pred.shape)
         if output_pred.shape[1] > 1:  # multiple channel output
             output_pred = output_pred[:, :1, :, :, :]
+        if integrated_args.get('is_loss_use_topo', False):
+            pd_loss = torch.from_numpy(np.array(
+                multiple_process_calculate_wassertein_distance(output_pred, gt_persistent_diagram_paths,
+                                                               integrated_args.batch_size))).to(device)
+            # len_pd_loss=len(pd_loss.shape)
+            # pd_loss=torch.mean(pd_loss,range(len_pd_loss))*weight_for_loss
+            print(pd_loss)
+            pd_loss = pd_loss * weight_for_loss
+            pd_loss = torch.mean(pd_loss)
+            print(pd_loss)
 
-        if integrated_args.criterion_kwargs is not None:
+            loss = pd_loss + binary_loss
+            logging.info(str(binary_loss) + str(pd_loss) + str(loss))
+        else:
+            loss = binary_loss
+            print(binary_loss)
             # vnet get 2 channel output, use the first channel!!!
-            # todo: it looks like the criterion use here is not that reasonable and strange, why not use torchmetrics to rewrite them
-            # todo: another problem, is it eclidean distance really useful? why regression if we just want to sematically segment the membrane as binary segmentation task?
-
-
             # print(torch.unique(output_pred,return_counts=True))
             loss = this_criterion(output_pred, labeled_mem_nuc_gt, **integrated_args.criterion_kwargs)
             weight_for_loss=(labeled_mem_nuc_gt!=0).sum()/(labeled_mem_nuc_gt==0).sum()
@@ -191,8 +201,6 @@ def main():
             # print(loss,weight_for_loss)
             loss=loss*weight_for_loss
 
-        else:
-            raise Exception("Sorry, criterion must be specified in the yaml file")
 
         #  backward
         this_optimizer.zero_grad()

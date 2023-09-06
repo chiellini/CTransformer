@@ -12,6 +12,8 @@ import torch.nn
 # from torchmetrics import MeanSquaredLogError
 from torchmetrics.functional import dice, mean_squared_log_error
 from torchmetrics.functional.image import peak_signal_noise_ratio
+
+from data_utils.augmentations import contour_distance
 #  import user defined library
 from .ProcessLib import delete_isolate_labels
 from utils.data_io import nib_save, nib_load
@@ -167,13 +169,14 @@ def testing_seg_memb(validation_dataloader, model, gpu_device, savepath, embryo_
         # ===================================================================
 
 
-def validating_seg_memb(validation_dataloader, model, gpu_device, savepath, embryo_names,validation_dataset_root):
+def validating_seg_memb(validation_dataloader, model, gpu_device, savepath, embryo_names, validation_dataset_root,
+                        is_nuc_labelled):
     model.eval()
     runtimes = []
     mean_square_error_list = []
     psnr_list = []
     vnet_dice_score_list = []
-    detail_error_dict={}
+    detail_error_dict = {}
     for i, data in enumerate(tqdm(validation_dataloader, desc="Getting cell membrane prediction:")):
         # print('validating dataloader transformed data shape',data[0].shape)
         # x_raw_image, seg_edt_memb,raw_shape
@@ -181,7 +184,7 @@ def validating_seg_memb(validation_dataloader, model, gpu_device, savepath, embr
         raw_memb = data[0]
         gt_memb = data[1].to(gpu_device)
         raw_image_shape = data[2]
-        raw_image_shape=np.array((raw_image_shape[0][0],raw_image_shape[1][0],raw_image_shape[2][0]))
+        raw_image_shape = np.array((raw_image_shape[0][0], raw_image_shape[1][0], raw_image_shape[2][0]))
         #  go through the network
         start_time = time.time()
         pred_bins = model(raw_memb.to(gpu_device))
@@ -196,10 +199,14 @@ def validating_seg_memb(validation_dataloader, model, gpu_device, savepath, embr
 
         pred_memb = pred_memb[0, 0, :, :, :]
         #
-        pred_memb_resized = pred_memb.cpu().numpy().transpose([1, 2, 0])
 
-        pred_memb_resized = resize(pred_memb_resized.astype(float), raw_image_shape, mode='constant', cval=0, order=0,
-                                   anti_aliasing=False)
+        if not is_nuc_labelled:
+            # print(max(pred_memb),min(pred_memb),torch.mean(pred_memb))
+            pred_memb_tem = np.zeros(pred_memb.shape)
+            pred_memb_tem[pred_memb.cpu().numpy() > 0.5] = 1
+            pred_memb_tem = contour_distance(pred_memb_tem, d_threshold=9)
+            pred_memb=torch.tensor(pred_memb_tem).to(gpu_device)
+
 
         #  binary prediction
         # =============for regression to save as binary segmentation only======================
@@ -215,8 +222,8 @@ def validating_seg_memb(validation_dataloader, model, gpu_device, savepath, embr
         embryo_name, time_point = embryo_names[i].split('_')[:2]
 
         # get the cell number
-        segNuc_file = os.path.join(validation_dataset_root, "SegNuc", embryo_name+'_'+time_point + "_segNuc.nii.gz")
-        nucleus_number_cell = len(np.unique(nib_load(segNuc_file)))-1
+        segNuc_file = os.path.join(validation_dataset_root, "SegNuc", embryo_name + '_' + time_point + "_segNuc.nii.gz")
+        nucleus_number_cell = len(np.unique(nib_load(segNuc_file))) - 1
 
         # start evaluate the pred and gt
         gt_memb = gt_memb[0, 0, :, :, :]
@@ -231,11 +238,15 @@ def validating_seg_memb(validation_dataloader, model, gpu_device, savepath, embr
         vnet_dice_score_list.append(vnet_softmax_dice_score_loss * nucleus_number_cell)  # less is better
 
         # ==========================================================================
+        pred_memb = pred_memb.cpu().numpy().transpose([1, 2, 0])
+        pred_memb_resized = resize(pred_memb.astype(np.float32), raw_image_shape, mode='constant', cval=0, order=1,
+                                   anti_aliasing=True)
         save_path = os.path.join(savepath, embryo_name + '_' + time_point + "_segMemb.nii.gz")
         nib_save((pred_memb_resized * 256).astype(np.int16), save_path)
         # ====================================================================
 
-        detail_error_dict[embryo_name+'_'+str(time_point).zfill(3)]=[mean_square_error_loss,psnr_,vnet_softmax_dice_score_loss]
+        detail_error_dict[embryo_name + '_' + str(time_point).zfill(3)] = [mean_square_error_loss, psnr_,
+                                                                           vnet_softmax_dice_score_loss]
 
     # todo: output csv/excel
     mean_square_error_valid = sum(mean_square_error_list) / len(mean_square_error_list)
@@ -244,7 +255,7 @@ def validating_seg_memb(validation_dataloader, model, gpu_device, savepath, embr
 
     model.train()
 
-    return mean_square_error_valid, psnr_valid, vnet_dice_score_valid,detail_error_dict
+    return mean_square_error_valid, psnr_valid, vnet_dice_score_valid, detail_error_dict
 
     # validation_seg_memb_file_paths=glob.glob(os.path.join(saving_prediction_path,'*segMemb.nii.gz'))
     # todo : calculate the tological loss

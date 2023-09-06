@@ -9,35 +9,35 @@ import multiprocessing as mp
 from .ProcessLib import instance_segmentation_watershed,get_eggshell
 
 
-def validate_test_evaluate_membrane2cell(args):
+def validate_test_evaluate_membrane2cell(integrated_args):
     '''
 
-    :param args: transform binary membrane to separate regions using multiple processes
+    :param integrated_args: transform binary membrane to separate regions using multiple processes
     :return:
     '''
     # for embryo_name in args
     saving_segCell_path=None
-    if args.get('workflow_step',None) == '2_VALIDATE':
+    if integrated_args.get('workflow_step', None) == '2_VALIDATE':
         # for validation during training
-        file_names = glob.glob(os.path.join('./OutputData', args.net + '_validating', 'SegMemb','*segMemb.nii.gz'))
-        saving_segCell_path=os.path.join('./OutputData', args.net + '_validating', 'SegCell')
+        file_names = glob.glob(os.path.join('./OutputData', integrated_args.net + '_validating', 'SegMemb', '*segMemb.nii.gz'))
+        saving_segCell_path=os.path.join('./OutputData', integrated_args.net + '_validating', 'SegCell')
         print(file_names)
-    elif args.get('workflow_step',None) == '3_TEST':
+    elif integrated_args.get('workflow_step', None) == '3_TEST':
         # for validation during training
         for sub_folder in ['training','evaluation']:
 
-            file_names = glob.glob(os.path.join('./OutputData', args.net + '_testing', sub_folder,'*segMemb.nii.gz'))
-            saving_segCell_path=os.path.join('./OutputData', args.net + '_testing', sub_folder)
+            file_names = glob.glob(os.path.join('./OutputData', integrated_args.net + '_testing', sub_folder, '*segMemb.nii.gz'))
+            saving_segCell_path=os.path.join('./OutputData', integrated_args.net + '_testing', sub_folder)
 
         print(file_names)
-    elif args.get('workflow_step',None) == '5_FINAL_EVALUATE':
+    elif integrated_args.get('workflow_step', None) == '5_FINAL_EVALUATE':
         # for validation during training
-        file_names = glob.glob(os.path.join('./OutputData', args.net + '_final_evaluating', 'SegMemb','*segMemb.nii.gz'))
-        saving_segCell_path=os.path.join('./OutputData', args.net + '_final_evaluating', 'SegCell')
+        file_names = glob.glob(os.path.join('./OutputData', integrated_args.net + '_final_evaluating', 'SegMemb', '*segMemb.nii.gz'))
+        saving_segCell_path=os.path.join('./OutputData', integrated_args.net + '_final_evaluating', 'SegCell')
         print(file_names)
     else:
-        file_names=glob.glob(os.path.join(args.segmented_membrane_path,'*segMemb.nii.gz'))
-        saving_segCell_path=os.path.join(args.segmented_membrane_path, 'SegCell')
+        file_names=glob.glob(os.path.join(integrated_args.segmented_membrane_path, '*segMemb.nii.gz'))
+        saving_segCell_path=os.path.join(integrated_args.segmented_membrane_path, 'SegCell')
 
         # todo: for automatically segmentation
     # embryo_average_mask = get_eggshell(raw_image_dir=args.validate_data_path,wide_type_embryo_names=embryo_names)
@@ -45,7 +45,7 @@ def validate_test_evaluate_membrane2cell(args):
     parameters = []
     for file_name in file_names:
         # parameters.append([embryo_name, file_name, embryo_average_mask, args.is_nuc_labelled,args.get('mem_edt_threshold', None),args.predict_data_path])
-        parameters.append([saving_segCell_path, file_name, embryo_egg_edge, args])
+        parameters.append([saving_segCell_path, file_name, embryo_egg_edge, integrated_args])
 
         # segment_membrane([embryo_name, file_name, embryo_mask])
     mp_cpu_num = min(len(parameters),int(mp.cpu_count() / 2))
