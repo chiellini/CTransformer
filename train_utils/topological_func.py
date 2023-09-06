@@ -15,7 +15,7 @@ from gudhi.bottleneck import bottleneck_distance
 # from gudhi.wasserstein import wasserstein_distance as cpu_wasserstein_distance
 from gtda.homology import CubicalPersistence
 from gtda.diagrams import Scaler
-from gtda.images import RadialFiltration
+from gtda.images import RadialFiltration, DilationFiltration
 
 from utils.data_io import nib_save, check_folder
 
@@ -80,8 +80,10 @@ def calculate_ph_distance_4(para):
     prediction_binary_volume[prediction_volume>0.2]=1
 
     prediction_binary_volume = binary_dilation(prediction_binary_volume, iterations=dilation_iter_n)
-    radial_filtration = RadialFiltration(center=np.array([10, 10, 10]))
-    pred_volume_filtration = radial_filtration.fit_transform(prediction_binary_volume[np.newaxis, ...])
+    # radial_filtration = RadialFiltration(center=np.array([10, 10, 10]))
+    # pred_volume_filtration = radial_filtration.fit_transform(prediction_binary_volume[np.newaxis, ...])
+    dilation_filtration = DilationFiltration(n_iterations=1)
+    pred_volume_filtration = dilation_filtration.fit_transform(prediction_binary_volume[np.newaxis, ...])
 
     # pred_background_edt = distance_transform_edt(prediction_binary_volume == 0)  # calculate the distance from backgroud to labelmembrane
     # # print(np.unique(background_edt.astype(int), return_counts=True))
@@ -219,12 +221,20 @@ def calculate_ph_distance_4(para):
     pred_h0_pd=scaled_pred_cubical_pd[:pred_h0_num,:2]
     pred_h1_pd=scaled_pred_cubical_pd[pred_h0_num:pred_h0_num+pred_h1_num,:2]
     pred_h2_pd=scaled_pred_cubical_pd[pred_h0_num+pred_h1_num:,:2]
+    birth = pred_h2_pd[:, 0]
+    death = pred_h2_pd[:, 1]
+    pred_h2_pd = pred_h2_pd[np.abs(birth - death) > 0.1, :]
+
 
     gt_h_arr = gt_persitent_diagram[:, 2].astype(int)
     gt_h0_num, gt_h1_num,gt_h2_num = np.unique(gt_h_arr, return_counts=True)[1]
     gt_h0_pd=gt_persitent_diagram[:gt_h0_num,:2]
     gt_h1_pd=gt_persitent_diagram[gt_h0_num:gt_h0_num+gt_h1_num,:2]
     gt_h2_pd=gt_persitent_diagram[gt_h0_num+gt_h1_num:,:2]
+    birth = gt_h2_pd[:, 0]
+    death = gt_h2_pd[:, 1]
+    gt_h2_pd = gt_h2_pd[np.abs(birth - death) > 0.1, :]
+
 
     #
     h0_bottleneck_dis=bottleneck_distance(pred_h0_pd,gt_h0_pd)
@@ -336,8 +346,10 @@ def generate_ground_truth_pd(para):
     # WE DO CALCULATE THE CUBICAL COMPLEXES ON THE GREYSCALE IMAGES/EDT IMAGES
     # for testing, z only could be 128, as well as the 4 step gpu memory problem
     # norm_gt_edt = (norm_gt_edt* 255).astype(np.int16)
-    radial_filtration = RadialFiltration(center=np.array([1, 1, 1]))
-    volume_filtration = radial_filtration.fit_transform(gt_data[np.newaxis, ...])
+    # radial_filtration = RadialFiltration(center=np.array([1, 1, 1]))
+    # volume_filtration = radial_filtration.fit_transform(gt_data[np.newaxis, ...])
+    dilation_filtration = DilationFiltration(n_iterations=1)
+    volume_filtration = dilation_filtration.fit_transform(gt_data[np.newaxis, ...])
 
     # print(volume_filtration.shape)
     saving_npy = os.path.join(
@@ -352,8 +364,9 @@ def generate_ground_truth_pd(para):
     # dgmgt = cp2.fit_transform_plot(background_edt[np.newaxis, ...])[0]
     end = time.time()
     gt_h_arr = volume_cubical_pd[0,:, 2].astype(int)
-    gt_h0_num, gt_h1_num, gt_h2_num = np.unique(gt_h_arr, return_counts=True)[1]
-    print(os.path.basename(saving_npy), 'EDT time usage   ', end - start,volume_cubical_pd.shape,' hole (2) number ', gt_h2_num)
+    h_numbers_tmp=np.unique(gt_h_arr, return_counts=True)[1]
+    # gt_h0_num, gt_h1_num, gt_h2_num =
+    print(os.path.basename(saving_npy), 'EDT time usage   ', end - start,volume_cubical_pd.shape,' (0) (1) (2) number ', h_numbers_tmp)
 
     scaler = Scaler()
     scaled_cubical_pd = scaler.fit_transform(volume_cubical_pd)[0]
@@ -367,7 +380,7 @@ def generate_ground_truth_pd(para):
 if __name__ == "__main__":
 
 
-    mp_cpu_num = int(48)
+    mp_cpu_num = int(16)
     print('all cpu process is ', mp.cpu_count(), 'we created ', mp_cpu_num)
     mpPool = mp.Pool(mp_cpu_num)
     pd_gt_parameters=[]

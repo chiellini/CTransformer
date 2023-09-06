@@ -22,7 +22,7 @@ seed: 1024
 validating_restore_path: ./ckpts/3DUNet_1_20230904/
 
 get_memb: True
-get_cell: False
+get_cell: True
 is_connect_visdom: False
 
 # ====================validation during training=======================
