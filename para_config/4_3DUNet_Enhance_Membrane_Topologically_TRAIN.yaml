@@ -5,8 +5,8 @@ train_data_dir: ./DataSource/TrainingandEvaluation/training
 seg_membrane_input_root: ./OutputData/SwinUNETR_testing/training
 seed: 1024
 workers: 8
-
-restore: ./ckpts/UNet/model_epoch_148.pth
+is_connect_visdom: False
+restore: ./ckpts/UNet_4_no_topo/model_epoch_148.pth
 # ===============================================================
 net: UNet #  Network used for training.
 net_params: # network parameters - import
@@ -22,7 +22,7 @@ is_loss_use_topo: True
 dataset_name: NiigzMembraneEnhancementDataset
 batch_size: 8
 
-num_epochs: 200
+num_epochs: 300
 save_freq: 5     # save every 10 epochs , One Epoch is when an ENTIRE dataset is passed forward and backward through the neural network only ONCE.
 
 start_iter: 0

@@ -58,7 +58,7 @@ print(integrated_args.path_resume)
 # if integrated_args.batch_size > 2 and integrated_args.get('is_loss_use_topo', False):
 #     torch.multiprocessing.set_start_method('spawn')
 
-if integrated_args.show_image_freq > 0 or integrated_args.show_loss_freq > 0:
+if integrated_args.get('is_connect_visdom',False) and (integrated_args.show_image_freq > 0 or integrated_args.show_loss_freq > 0):
     visualizer = Visualizer(1)
 
 
@@ -226,22 +226,22 @@ def main():
         this_optimizer.zero_grad()
         loss.backward()
         this_optimizer.step()
-
-        # =============================================================
-        #   Show middle results
-        # if integrated_args.show_image_freq > 0 and (i % integrated_args.show_image_freq) == 0:
-        slice_num = random.randint(raw_mem_nuc_transformed.shape[-1] // 4,raw_mem_nuc_transformed.shape[-1] // 4*3)
-        showing_randon_b=random.randint(0,integrated_args.batch_size-1)
-        output_binary=torch.zeros(output_pred[showing_randon_b, 0, :, :, slice_num].shape)
-        output_binary[output_pred[showing_randon_b, 0, :, :, slice_num]>0.2]=1
-        image_dict = dict(Raw1=raw_mem_nuc_transformed[showing_randon_b, 0, :, :, slice_num].float(),
+        if integrated_args.get('is_connect_visdom',False):
+            # =============================================================
+            #   Show middle results
+            # if integrated_args.show_image_freq > 0 and (i % integrated_args.show_image_freq) == 0:
+            slice_num = random.randint(raw_mem_nuc_transformed.shape[-1] // 4,raw_mem_nuc_transformed.shape[-1] // 4*3)
+            showing_randon_b=random.randint(0,integrated_args.batch_size-1)
+            output_binary=torch.zeros(output_pred[showing_randon_b, 0, :, :, slice_num].shape)
+            output_binary[output_pred[showing_randon_b, 0, :, :, slice_num]>0.2]=1
+            image_dict = dict(Raw1=raw_mem_nuc_transformed[showing_randon_b, 0, :, :, slice_num].float(),
                           Raw2=raw_mem_nuc_transformed[showing_randon_b, 1, :, :, slice_num].float(),
                           target=labeled_mem_nuc_gt[showing_randon_b, 0, :, :, slice_num].float(),
                           output_pred=output_pred[showing_randon_b, 0, :, :, slice_num].float(),
                           output_binary=output_binary)
 
-        visualizer.show_current_images(image_dict)
-        visualizer.plot_current_losses(progress_ratio=(i + 1) / enum_batches,
+            visualizer.show_current_images(image_dict)
+            visualizer.plot_current_losses(progress_ratio=(i + 1) / enum_batches,
                                        losses=dict(loss=loss.item()))
         if integrated_args.show_loss_freq > 0 and (i % integrated_args.show_loss_freq) == 0:
             # cosine_similarity_ = cosine_similarity(output_pred, labeled_mem_nuc_gt)

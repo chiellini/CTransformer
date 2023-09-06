@@ -1,3 +1,4 @@
+
 # =================================
 # Parameters for training
 # =================================
@@ -5,7 +6,7 @@ train_data_dir: ./DataSource/TrainingandEvaluation/training
 seg_membrane_input_root: ./OutputData/SwinUNETR_testing/training
 seed: 1024
 workers: 8
-
+is_connect_visdom: False
 restore: /home/cimda/zelinli/CellAtlas/ckpts/UNet/model_epoch_29.pth
 # ===============================================================
 net: UNet #  Network used for training.
@@ -22,7 +23,7 @@ is_loss_use_topo: False
 dataset_name: NiigzMembraneEnhancementDataset
 batch_size: 8
 
-num_epochs: 200
+num_epochs: 300
 save_freq: 10     # save every 10 epochs , One Epoch is when an ENTIRE dataset is passed forward and backward through the neural network only ONCE.
 
 start_iter: 0
