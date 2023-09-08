@@ -190,6 +190,8 @@ class UNETR(nn.Module):
         self.proj_axes = (0, spatial_dims + 1) + tuple(d + 1 for d in range(spatial_dims))
         self.proj_view_shape = list(self.feat_size) + [self.hidden_size]
 
+        self.out_edt = nn.Sigmoid()
+
     def proj_feat(self, x):
         new_view = [x.size(0)] + self.proj_view_shape
         x = x.view(new_view)
@@ -210,4 +212,5 @@ class UNETR(nn.Module):
         dec2 = self.decoder4(dec3, enc3)
         dec1 = self.decoder3(dec2, enc2)
         out = self.decoder2(dec1, enc1)
-        return self.out(out)
+
+        return self.out_edt(self.out(out))

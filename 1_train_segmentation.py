@@ -175,6 +175,11 @@ def main():
 
         # todo: rewrite the criterion method so that the loss function can be applied on multiple channel and batch
         # print(output_pred.shape)
+        if not torch.is_tensor(output_pred):
+            output_preds=output_pred
+            output_pred=output_preds[0]
+            print(output_preds[0].shape,output_preds[1].shape)
+
         if output_pred.shape[1] > 1:  # multiple channel output
             output_pred = output_pred[:, :1, :, :, :]
 
