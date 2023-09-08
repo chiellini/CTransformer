@@ -633,7 +633,7 @@ class MemNucEdtTrainDataset(NiigzTrainDataset):
     include different groundtruth here
     """
 
-    def __init__(self, membrane_names, root="DataSource", for_train=True, mem_edt_threshold=15, nuc_edt_threshold=15,
+    def __init__(self, membrane_names, mem_edt_threshold,root="DataSource", for_train=True, nuc_edt_threshold=15,
                  is_input_pixel_to_nuc_dis=False,
                  transforms=None, suffix="*.pkl", max_times=None):
         super().__init__(membrane_names, root, for_train, mem_edt_threshold, transforms, suffix, max_times,

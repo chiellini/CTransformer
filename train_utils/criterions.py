@@ -4,6 +4,7 @@ import torch.nn as nn
 import torch.nn.functional as F
 
 from torchmetrics.functional import dice,cosine_similarity,mean_squared_log_error,mean_squared_error
+from torchmetrics.functional.classification import binary_accuracy
 
 
 # start working on dev and delete useless code
@@ -12,6 +13,22 @@ from torchmetrics.functional import dice,cosine_similarity,mean_squared_log_erro
 #==================================================
 
 # LMSE log mse based on torchmetrics
+
+def torch_bce_loss(output_pred,labeled_mem_nuc_gt):
+    loss_instance = torch.nn.BCELoss()
+    bce_loss = loss_instance(output_pred, labeled_mem_nuc_gt)
+    # print(torch.unique(output_pred))
+    # print(torch.unique(labeled_mem_nuc_gt))
+    # bce_loss = torch.mean(bce_loss, [1, 2, 3, 4])
+    # bce_loss=1/bce_loss-1
+    return bce_loss
+def torch_binary_accuracy_loss(pred,gt):
+    accuracy_tem=binary_accuracy(pred, gt)
+    # loss_tem = Variable(1/accuracy_tem, requires_grad=True)
+    loss_tem=1/accuracy_tem-1
+    loss_tem.requires_grad=True
+    return loss_tem
+
 def torch_mse_log_loss(pred,gt):
     return mean_squared_log_error(pred,gt)
 
