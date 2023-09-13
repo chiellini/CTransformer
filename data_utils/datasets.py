@@ -263,7 +263,7 @@ class NiigzValidateDataset(Dataset):
     not to include different groundtruth here
     """
 
-    def __init__(self, root="./DataSource/TrainingandEvaluation/evaluation", mem_edt_threshold=9,
+    def __init__(self, mem_edt_threshold=None,root="./DataSource/TrainingandEvaluation/evaluation",
                  is_input_nuc_channel=True,
                  transforms=None, suffix="*.nii.gz"):
         """
