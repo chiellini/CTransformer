@@ -2,7 +2,7 @@
 # Parameters for prediction (Paras for training will be preserved)
 # =================================
 workflow_step: 3_TEST
-net: SwinUNETR_1_20230802 #  Network used for training.
+net: SwinUNETR #  Network used for training.
 net_params: # network parameters - import
   img_size: (128,128,128)
   in_channels: 2 # MRI have 4, now we are using raw_memb, raw_nuc, waiting pixel_to_nuc_dis
@@ -12,7 +12,7 @@ is_input_nuc_channel: True
 
 
 dataset_name: NiigzTestDataset
-trained_model: ./ckpts/SwinUNETR_1_20230802/edt_swinunetr_5000_last.pth
+trained_model: ./ckpts/SwinUNETR_1_20230904/model_epoch_5000_best.pth
 seed: 1024
 
 
@@ -21,7 +21,7 @@ test_data_path: ./DataSource/TrainingandEvaluation
 prediction_save_path: ./OutputData/
 test_transforms: # for testing
   Compose([
-    Resize((256, 384, 128)),
+    Resize((256, 384, 224)),
     NumpyType((np.float32, np.float32)),
     ])
 

@@ -45,89 +45,89 @@ integrated_args = parser_pack.ParserUse(integrated_args.cfg, log="testing").add_
 #  main program for prediction
 # =========================================================
 def main():
-    # # =====================================================
-    # #   set seed for randomization
-    # # =====================================================
-    # random.seed(integrated_args.seed)
-    # np.random.seed(integrated_args.seed)
-    # torch.manual_seed(integrated_args.seed)
-    # torch.cuda.manual_seed(integrated_args.seed)
-    #
-    # # ==============================================================
-    # # start to predict the inconstant eggshell (prediction, binary segmentation)
-    # # =============================================================
-    #
-    # # =====================================================
-    # #  construct network
-    # # =====================================================
-    # Network = getattr(networks, integrated_args.net)  # select the network
-    # this_model = Network(**integrated_args.net_params)
-    # if torch.cuda.device_count() > 1 and len(integrated_args.gpu) > 1:
-    #     print("Using", torch.cuda.device_count(), "GPUs!")
-    #     # Set the device to the first GPU
-    #     this_gpu_device = torch.device("cuda:0")
-    #     # Create a model and move it to the first GPU
-    #     this_network = this_model.to(this_gpu_device)
-    #     # Use DataParallel to wrap the model and use multiple GPUs
-    #     this_network = torch.nn.DataParallel(this_network)
-    # else:
-    #     print("Using only one GPU")
-    #     this_gpu_device = torch.device(
-    #         "cuda:" + str(integrated_args.gpu[0]) if torch.cuda.is_available() else "cpu")
-    #     this_network = this_model.to(this_gpu_device)
-    # # ===================================
-    # # load the trained model
-    # # ===================================
-    # print("=" * 20 + "Loading parameters {}".format(integrated_args.trained_model) + "=" * 20)
-    # assert os.path.isfile(integrated_args.trained_model), "{} ".format(
-    #     integrated_args.trained_model) + "doesn't exist"
-    # check_point = torch.load(integrated_args.trained_model)
-    # integrated_args.start_iter = check_point["iter"]
-    # this_network.load_state_dict(check_point["state_dict"])
-    # msg = ("Loaded trained model {}".format(integrated_args.trained_model, check_point["iter"]))
-    # model_parameters_num = count_network_parameters(this_network)
-    # print(this_network.parameters())
-    # msg = msg + "\n" + str(integrated_args) + '\n The number of the parameters of this network ' + str(
-    #     model_parameters_num)
-    # # logging.info(msg)
-    #
-    # # =============================================================
-    # #    set data loader
-    # # =============================================================
-    # Dataset = getattr(datasets, integrated_args.dataset_name)
-    # testing_dataset = Dataset(root=integrated_args.test_data_path,
-    #                           is_input_nuc_channel=integrated_args.is_input_nuc_channel,
-    #                           transforms=integrated_args.test_transforms)
-    # testing_loader = DataLoader(
-    #     dataset=testing_dataset,
-    #     batch_size=1,
-    #     shuffle=False,
-    #     # collate_fn=test_set.collate, # control how data is stacked
-    #     num_workers=1,
-    #     pin_memory=True
-    # )
-    # print('data testing generation ', testing_dataset.get_embryo_names(), len(testing_dataset))
-    #
-    # # =============================================================
-    # #  begin prediction
-    # # =============================================================
-    # #  Prepare (or clear) in order to update all files
-    # saving_prediction_path = os.path.join('./OutputData', integrated_args.net + '_testing')
-    # if not os.path.exists(saving_prediction_path):
-    #     os.mkdir(saving_prediction_path)
-    # logging.info("-" * 50)
+    # =====================================================
+    #   set seed for randomization
+    # =====================================================
+    random.seed(integrated_args.seed)
+    np.random.seed(integrated_args.seed)
+    torch.manual_seed(integrated_args.seed)
+    torch.cuda.manual_seed(integrated_args.seed)
+
+    # ==============================================================
+    # start to predict the inconstant eggshell (prediction, binary segmentation)
+    # =============================================================
+
+    # =====================================================
+    #  construct network
+    # =====================================================
+    Network = getattr(networks, integrated_args.net)  # select the network
+    this_model = Network(**integrated_args.net_params)
+    if torch.cuda.device_count() > 1 and len(integrated_args.gpu) > 1:
+        print("Using", torch.cuda.device_count(), "GPUs!")
+        # Set the device to the first GPU
+        this_gpu_device = torch.device("cuda:0")
+        # Create a model and move it to the first GPU
+        this_network = this_model.to(this_gpu_device)
+        # Use DataParallel to wrap the model and use multiple GPUs
+        this_network = torch.nn.DataParallel(this_network)
+    else:
+        print("Using only one GPU")
+        this_gpu_device = torch.device(
+            "cuda:" + str(integrated_args.gpu[0]) if torch.cuda.is_available() else "cpu")
+        this_network = this_model.to(this_gpu_device)
+    # ===================================
+    # load the trained model
+    # ===================================
+    print("=" * 20 + "Loading parameters {}".format(integrated_args.trained_model) + "=" * 20)
+    assert os.path.isfile(integrated_args.trained_model), "{} ".format(
+        integrated_args.trained_model) + "doesn't exist"
+    check_point = torch.load(integrated_args.trained_model)
+    integrated_args.start_iter = check_point["iter"]
+    this_network.load_state_dict(check_point["state_dict"])
+    msg = ("Loaded trained model {}".format(integrated_args.trained_model, check_point["iter"]))
+    model_parameters_num = count_network_parameters(this_network)
+    print(this_network.parameters())
+    msg = msg + "\n" + str(integrated_args) + '\n The number of the parameters of this network ' + str(
+        model_parameters_num)
     # logging.info(msg)
-    #
-    # # the file will save in the segMemb folder
-    # with torch.no_grad():
-    #     testing_seg_memb(
-    #         validation_dataloader=testing_loader,  # dataset loader
-    #         model=this_network,  # model
-    #         gpu_device=this_gpu_device,
-    #         savepath=saving_prediction_path,  # output folder
-    #         embryo_names=testing_dataset.get_embryo_names(),
-    #         # snapsot=visualizer,  # whether keep snap
-    #     )
+
+    # =============================================================
+    #    set data loader
+    # =============================================================
+    Dataset = getattr(datasets, integrated_args.dataset_name)
+    testing_dataset = Dataset(root=integrated_args.test_data_path,
+                              is_input_nuc_channel=integrated_args.is_input_nuc_channel,
+                              transforms=integrated_args.test_transforms)
+    testing_loader = DataLoader(
+        dataset=testing_dataset,
+        batch_size=1,
+        shuffle=False,
+        # collate_fn=test_set.collate, # control how data is stacked
+        num_workers=1,
+        pin_memory=True
+    )
+    print('data testing generation ', testing_dataset.get_embryo_names(), len(testing_dataset))
+
+    # =============================================================
+    #  begin prediction
+    # =============================================================
+    #  Prepare (or clear) in order to update all files
+    saving_prediction_path = os.path.join('./OutputData', integrated_args.net + '_testing')
+    if not os.path.exists(saving_prediction_path):
+        os.mkdir(saving_prediction_path)
+    logging.info("-" * 50)
+    logging.info(msg)
+
+    # the file will save in the segMemb folder
+    with torch.no_grad():
+        testing_seg_memb(
+            validation_dataloader=testing_loader,  # dataset loader
+            model=this_network,  # model
+            gpu_device=this_gpu_device,
+            savepath=saving_prediction_path,  # output folder
+            embryo_names=testing_dataset.get_embryo_names(),
+            # snapsot=visualizer,  # whether keep snap
+        )
 
     # read the binary segmentation in segMemb folder and process them
     validate_test_evaluate_membrane2cell(integrated_args)

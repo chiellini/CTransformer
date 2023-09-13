@@ -10,6 +10,7 @@ net_params: # network parameters - import
   in_channels: 2 # MRI have 4, now we are using raw_memb, raw_nuc, waiting pixel_to_nuc_dis
   feature_size: 48
   out_channels: 1
+#  depths: (8, 8, 8, 8)
 
 #mse_loss
 criterion: torch_mse_log_loss
