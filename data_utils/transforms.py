@@ -151,6 +151,8 @@ class CenterCrop(Base):
         target_size = self.target_size
         start = [(rs - ts)//2 for rs, ts in zip(shape, target_size)]
         self.buffer = [slice(st, st + ts) for st, ts in zip(start, target_size)]
+        # print(self.buffer)
+
         return target_size
 
     def tf(self, image, image_name, k=0):

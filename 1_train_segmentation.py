@@ -183,7 +183,7 @@ def main():
         if output_pred.shape[1] > 1:  # multiple channel output
             output_pred = output_pred[:, :1, :, :, :]
 
-        if integrated_args.criterion_kwargs is not None:
+        if integrated_args.criterion is not None:
             # vnet get 2 channel output, use the first channel!!!
             # todo: it looks like the criterion use here is not that reasonable and strange, why not use torchmetrics to rewrite them
             # todo: another problem, is it eclidean distance really useful? why regression if we just want to sematically segment the membrane as binary segmentation task?

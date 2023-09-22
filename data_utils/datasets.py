@@ -11,7 +11,7 @@ from utils.data_io import nib_load
 # import user defined
 from .data_util_func import get_all_stack
 from .transforms import Compose, RandCrop, RandomFlip, NumpyType, RandomRotation, Pad, Resize, ContourEDT, \
-    RandomIntensityChange
+    RandomIntensityChange, CenterCrop
 from .augmentations import contour_distance, contour_distance_for_nuc_and_mem
 
 
@@ -526,7 +526,7 @@ class NiigzMembraneEnhancementDataset(Dataset):
     """
 
     def __init__(self, datasource_root,
-                 seg_membrane_input_root,mem_edt_threshold=9,
+                 seg_membrane_input_root,mem_edt_threshold=None,
                  is_input_nuc_channel=True,
                  transforms=None, suffix="*.nii.gz"):
         """
@@ -564,10 +564,12 @@ class NiigzMembraneEnhancementDataset(Dataset):
             os.path.join(self.datasource_root, 'RawMemb', '{}_rawMemb.nii.gz'.format(embryo_name_tp))).get_fdata()
         raw_image_shape=loaded_dict['raw_memb'].shape
         # todo: use different edt_threshold for raw mem, seg mem, and seg nuc?
-        assert self.mem_edt_threshold is not None
-        # labelled_memb = contour_distance(loaded_dict["seg_memb"], d_threshold=self.mem_edt_threshold)
+        if self.mem_edt_threshold is not None:
+            labelled_memb = contour_distance(loaded_dict["seg_memb"], d_threshold=self.mem_edt_threshold)
+        else:
+            labelled_memb=loaded_dict['seg_memb']
         raw_seg_memb, raw_memb, gt_seg_memb = self.transforms(
-            [loaded_dict["raw_seg_memb"], loaded_dict['raw_memb'], loaded_dict['seg_memb']], embryo_name_tp,2)
+            [loaded_dict["raw_seg_memb"], loaded_dict['raw_memb'], labelled_memb], embryo_name_tp,2)
         raw_image_2channel = np.stack([raw_seg_memb, raw_memb], axis=0)
         x_raw_image = self.volume2tensor(raw_image_2channel, add_channel=False,
                                          dim_order=[0, 3, 1, 2])  # [Channel, Depth, Height, Width]

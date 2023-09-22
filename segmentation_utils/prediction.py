@@ -170,7 +170,7 @@ def testing_seg_memb(validation_dataloader, model, gpu_device, savepath, embryo_
 
 
 def validating_seg_memb(validation_dataloader, model, gpu_device, savepath, embryo_names, validation_dataset_root,
-                        is_nuc_labelled):
+                        is_nuc_labelled,memb_edt_threshold):
     model.eval()
     runtimes = []
     mean_square_error_list = []
@@ -200,11 +200,11 @@ def validating_seg_memb(validation_dataloader, model, gpu_device, savepath, embr
         pred_memb = pred_memb[0, 0, :, :, :]
         #
 
-        if not is_nuc_labelled:
+        if not is_nuc_labelled and len(torch.unique(gt_memb))==2 and memb_edt_threshold is None:
             # print(max(pred_memb),min(pred_memb),torch.mean(pred_memb))
             pred_memb_tem = np.zeros(pred_memb.shape)
-            pred_memb_tem[pred_memb.cpu().numpy() > 0.5] = 1
-            pred_memb_tem = contour_distance(pred_memb_tem, d_threshold=9)
+            pred_memb_tem[pred_memb.cpu().numpy() > 0.3] = 1
+            # pred_memb_tem = contour_distance(pred_memb_tem, d_threshold=9)
             pred_memb=torch.tensor(pred_memb_tem).to(gpu_device)
 
 
@@ -242,7 +242,12 @@ def validating_seg_memb(validation_dataloader, model, gpu_device, savepath, embr
         pred_memb_resized = resize(pred_memb.astype(np.float32), raw_image_shape, mode='constant', cval=0, order=1,
                                    anti_aliasing=True)
         save_path = os.path.join(savepath, embryo_name + '_' + time_point + "_segMemb.nii.gz")
-        nib_save((pred_memb_resized * 256).astype(np.int16), save_path)
+        if len(torch.unique(gt_memb))==2 and memb_edt_threshold is None:
+            pred_memb_resized_tem=np.zeros(pred_memb_resized.shape)
+            pred_memb_resized_tem[pred_memb_resized>0.3]=1
+            nib_save((pred_memb_resized_tem).astype(np.int16), save_path)
+        else:
+            nib_save((pred_memb_resized * 256).astype(np.int16), save_path)
         # ====================================================================
 
         detail_error_dict[embryo_name + '_' + str(time_point).zfill(3)] = [mean_square_error_loss, psnr_,

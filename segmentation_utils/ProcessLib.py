@@ -15,6 +15,7 @@ from scipy.ndimage.morphology import binary_closing, distance_transform_edt
 from scipy.spatial import Delaunay
 from scipy.stats import mode
 
+from data_utils.augmentations import contour_distance
 # import user defined library
 from utils.data_io import nib_load, nib_save
 from segmentation_utils.traditional_processing import embryo_egg_edge_generation
@@ -33,7 +34,7 @@ def instance_segmentation_watershed(para):
     embryo_name,tp=os.path.basename(file_path).split("_")[:2]
     embryo_name_tp = "_".join([embryo_name,tp])
 
-    if args.get('is_nuc_labelled', False) and args.get('mem_edt_threshold', None) is not None:
+    if args.get('is_nuc_labelled', False):
 
         # the segNuc file have only one pixel for each nuc, Dr. Cao will dialation to bigger (radius 8)
         segNuc_file = os.path.join(args.valid_data_dir, "SegNuc", embryo_name_tp + "_segNuc.nii.gz")
@@ -62,6 +63,8 @@ def instance_segmentation_watershed(para):
         # Combine sisters
 
         memb_edt = nib_load(file_path)  # * egg_shell
+        if len(np.unique(memb_edt))==2:
+            memb_edt=contour_distance(memb_edt,d_threshold=9)
         # add an edge for the whole embryo
         embryo_egg_edge=embryo_egg_edge_generation(memb_edt)
         edge_intensity_should_be=max(np.mean(memb_edt[embryo_egg_edge]),np.median(memb_edt[embryo_egg_edge]))

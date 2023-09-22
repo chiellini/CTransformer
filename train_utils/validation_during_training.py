@@ -60,7 +60,8 @@ def validate_memb_seg_assembly(this_model, gpu_device, integrated_args):
             savepath=saving_prediction_path,  # output folder
             embryo_names=validation_dataset.get_embryo_names(),
             validation_dataset_root=integrated_args.valid_data_dir,
-            is_nuc_labelled=integrated_args.is_nuc_labelled
+            is_nuc_labelled=integrated_args.get('is_nuc_labelled',False),
+            memb_edt_threshold=integrated_args.get('mem_edt_threshold',None)
             # visualizer=visualizer,  # whether keep snap
         )
     # =====================================================================================================
