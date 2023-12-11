@@ -1,4 +1,5 @@
 '''testing trained model'''
+import logging
 #  import dependency library
 import os
 import time
@@ -12,6 +13,7 @@ import torch.nn
 # from torchmetrics import MeanSquaredLogError
 from torchmetrics.functional import dice, mean_squared_log_error
 from torchmetrics.functional.image import peak_signal_noise_ratio
+from gtda.homology import CubicalPersistence
 
 from data_utils.augmentations import contour_distance
 #  import user defined library
@@ -120,12 +122,59 @@ def testing_multiple_tiler_seg_memb(test_dataloader, model, output_size, savepat
         print(save_path)
         nib_save(pred_bin_save, save_path)
 
-
-def testing_seg_memb(validation_dataloader, model, gpu_device, savepath, embryo_names):
+def running_seg_memb(running_dataloader, model, gpu_device, savepath, embryo_names):
     model.eval()
     runtimes = []
 
-    for i, data in enumerate(tqdm(validation_dataloader, desc="Getting cell membrane prediction:")):
+    for i, data in enumerate(tqdm(running_dataloader, desc="Getting cell membrane prediction:")):
+        # print('validating dataloader transformed data shape',data[0].shape)
+        # x_raw_image, seg_edt_memb,raw_shape
+        raw_memb = data[0]
+        raw_image_shape = data[1]
+        # middle_path_name = data[2]
+        #  go through the network
+        start_time = time.time()
+        pred_bins = model(raw_memb.to(gpu_device))
+        # print(pred_bins)
+        pred_memb = pred_bins[0] if len(pred_bins) > 1 else pred_bins
+        elapsed_time = time.time() - start_time
+        runtimes.append(elapsed_time)
+        #  Regression only has one channel
+        # if pred_bin.shape[1] > 1:
+        #     pred_bin = delete_isolate_labels(pred_bin)
+        #     pred_bin = pred_bin.argmax(1)  # [channel, height, width, depth]
+
+        #  binary prediction
+        pred_memb = pred_memb[0, 0, :, :, :]
+        # print(torch.unique(pred_memb))
+
+        pred_memb_resized = pred_memb.cpu().numpy().transpose([1, 2, 0])
+        pred_memb_resized = resize(pred_memb_resized.astype(float), raw_image_shape, mode='constant', cval=0, order=0,
+                                   anti_aliasing=False)
+
+        #  binary prediction
+        # =============for regression to save as binary segmentation only======================
+        # prob_threshold = 0.8
+        # pred_bin[pred_bin > prob_threshold] = 1
+        # pred_bin[pred_bin < prob_threshold] = 0
+        # embryo_name, tp = embryo_names[i].split('_')[:2]
+        # save_path = os.path.join(savepath, embryo_name + '_' + tp + "_segMemb.nii.gz")
+        # nib_save(pred_bin.astype(np.uint8), save_path)
+        # ========================================================================================
+
+        # distance map prediction
+        # ==========================================================================
+        embryo_name, tp = embryo_names[i].split('_')[:2]
+        save_path = os.path.join(savepath, embryo_name,'SegMemb',embryo_name + '_' + tp + "_segMemb.nii.gz")
+        # print('saving ', save_path)
+        # print(np.unique(pred_memb_resized))
+        nib_save((pred_memb_resized * 256).astype(np.uint8), save_path)
+        # ===================================================================
+def testing_seg_memb(testing_dataloader, model, gpu_device, savepath, embryo_names):
+    model.eval()
+    runtimes = []
+
+    for i, data in enumerate(tqdm(testing_dataloader, desc="Getting cell membrane prediction:")):
         # print('validating dataloader transformed data shape',data[0].shape)
         # x_raw_image, seg_edt_memb,raw_shape
         raw_memb = data[0]
@@ -170,11 +219,11 @@ def testing_seg_memb(validation_dataloader, model, gpu_device, savepath, embryo_
 
 
 def validating_seg_memb(validation_dataloader, model, gpu_device, savepath, embryo_names, validation_dataset_root,
-                        is_nuc_labelled,memb_edt_threshold):
+                        is_nuc_labelled,memb_edt_threshold,is_topo_validating=False,topo_threshold=0.8):
     model.eval()
     runtimes = []
     mean_square_error_list = []
-    psnr_list = []
+    appedning_error_list = []
     vnet_dice_score_list = []
     detail_error_dict = {}
     for i, data in enumerate(tqdm(validation_dataloader, desc="Getting cell membrane prediction:")):
@@ -185,27 +234,38 @@ def validating_seg_memb(validation_dataloader, model, gpu_device, savepath, embr
         gt_memb = data[1].to(gpu_device)
         raw_image_shape = data[2]
         raw_image_shape = np.array((raw_image_shape[0][0], raw_image_shape[1][0], raw_image_shape[2][0]))
-        #  go through the network
-        start_time = time.time()
-        pred_bins = model(raw_memb.to(gpu_device))
-        # print(pred_bins)
-        pred_memb = pred_bins[0] if len(pred_bins) > 1 else pred_bins
-        elapsed_time = time.time() - start_time
-        runtimes.append(elapsed_time)
-        #  Regression only has one channel
-        # if pred_bin.shape[1] > 1:
-        #     pred_bin = delete_isolate_labels(pred_bin)
-        #     pred_bin = pred_bin.argmax(1)  # [channel, height, width, depth]
 
-        pred_memb = pred_memb[0, 0, :, :, :]
-        #
+        embryo_name, time_point = embryo_names[i].split('_')[:2]
+        this_file_save_path = os.path.join(savepath, embryo_name + '_' + time_point + "_segMemb.nii.gz")
+        this_file_save_topo_path = os.path.join(savepath, embryo_name + '_' + time_point + "_segMemb_topo.nii.gz")
 
-        if not is_nuc_labelled and len(torch.unique(gt_memb))==2 and memb_edt_threshold is None:
-            # print(max(pred_memb),min(pred_memb),torch.mean(pred_memb))
-            pred_memb_tem = np.zeros(pred_memb.shape)
-            pred_memb_tem[pred_memb.cpu().numpy() > 0.3] = 1
-            # pred_memb_tem = contour_distance(pred_memb_tem, d_threshold=9)
-            pred_memb=torch.tensor(pred_memb_tem).to(gpu_device)
+        if os.path.exists(this_file_save_path) and is_topo_validating:
+            pred_memb_tem=(nib_load(this_file_save_path).astype(float)/256).transpose([2, 0, 1])
+
+            pred_memb=torch.as_tensor(pred_memb_tem,device=gpu_device)
+        else:
+
+            #  go through the network
+            start_time = time.time()
+            pred_bins = model(raw_memb.to(gpu_device))
+            # print(pred_bins)
+            pred_memb = pred_bins[0] if len(pred_bins) > 1 else pred_bins
+            elapsed_time = time.time() - start_time
+            runtimes.append(elapsed_time)
+            #  Regression only has one channel
+            # if pred_bin.shape[1] > 1:
+            #     pred_bin = delete_isolate_labels(pred_bin)
+            #     pred_bin = pred_bin.argmax(1)  # [channel, height, width, depth]
+
+            pred_memb = pred_memb[0, 0, :, :, :]
+            #
+
+            if not is_nuc_labelled and len(torch.unique(gt_memb))==2 and memb_edt_threshold is None and not is_topo_validating:
+                # print(max(pred_memb),min(pred_memb),torch.mean(pred_memb))
+                pred_memb_tem = np.zeros(pred_memb.shape)
+                pred_memb_tem[pred_memb.cpu().numpy() > 0.3] = 1
+                # pred_memb_tem = contour_distance(pred_memb_tem, d_threshold=9)
+                pred_memb=torch.tensor(pred_memb_tem).to(gpu_device)
 
 
         #  binary prediction
@@ -219,7 +279,6 @@ def validating_seg_memb(validation_dataloader, model, gpu_device, savepath, embr
         # ========================================================================================
 
         # =========comparing the segmented cell membrane with the gt cell membrane labels===========
-        embryo_name, time_point = embryo_names[i].split('_')[:2]
 
         # get the cell number
         segNuc_file = os.path.join(validation_dataset_root, "SegNuc", embryo_name + '_' + time_point + "_segNuc.nii.gz")
@@ -228,34 +287,91 @@ def validating_seg_memb(validation_dataloader, model, gpu_device, savepath, embr
         # start evaluate the pred and gt
         gt_memb = gt_memb[0, 0, :, :, :]
         # print(pred_memb.shape,gt_memb.shape,torch.unique(pred_memb),torch.unique(gt_memb))
-        mean_square_error_loss = mean_squared_log_error(pred_memb, gt_memb)
-        mean_square_error_list.append(mean_square_error_loss * nucleus_number_cell)
 
-        psnr_ = peak_signal_noise_ratio(pred_memb, gt_memb)
-        psnr_list.append(psnr_ * nucleus_number_cell)  # bigger is better
+
+        if not is_topo_validating:
+            mean_square_error_loss = mean_squared_log_error(pred_memb, gt_memb)
+            mean_square_error_list.append(mean_square_error_loss * nucleus_number_cell)
+
+            error_ = peak_signal_noise_ratio(pred_memb, gt_memb)
+            appedning_error_list.append(error_ * nucleus_number_cell)  # bigger is better
+        else:
+            # print(torch.max(pred_memb))
+            pred_memb_volume_cpu = pred_memb.cpu().numpy().transpose([1, 2, 0])
+            pred_memb_resized_volume_cpu = resize(pred_memb_volume_cpu.astype(np.float32), raw_image_shape, mode='constant', cval=0, order=1,
+                                       anti_aliasing=True)
+
+            threshold_0_semi_surpervised=topo_threshold
+            step_interval_probability=0.05
+            norm_pred_edt = np.full(pred_memb_resized_volume_cpu.shape, 9)
+            # threshold_0_semi_surpervised=0.95 # find the best threshold from 0.95-0.85, interval 0.01
+            # norm_pre
+            norm_pred_edt[pred_memb_resized_volume_cpu > (threshold_0_semi_surpervised - step_interval_probability*9) ] = 9
+            norm_pred_edt[pred_memb_resized_volume_cpu > (threshold_0_semi_surpervised - step_interval_probability*8) ] = 8
+            norm_pred_edt[pred_memb_resized_volume_cpu > (threshold_0_semi_surpervised - step_interval_probability*7) ] = 7
+            norm_pred_edt[pred_memb_resized_volume_cpu > (threshold_0_semi_surpervised - step_interval_probability*6) ] = 6
+            norm_pred_edt[pred_memb_resized_volume_cpu > (threshold_0_semi_surpervised - step_interval_probability*5) ] = 5
+            norm_pred_edt[pred_memb_resized_volume_cpu > (threshold_0_semi_surpervised - step_interval_probability*4) ] = 4
+            norm_pred_edt[pred_memb_resized_volume_cpu > (threshold_0_semi_surpervised - step_interval_probability*3)] = 3
+            norm_pred_edt[pred_memb_resized_volume_cpu > (threshold_0_semi_surpervised - step_interval_probability*2)] = 2
+            norm_pred_edt[pred_memb_resized_volume_cpu > (threshold_0_semi_surpervised - step_interval_probability*1)] = 1
+            norm_pred_edt[pred_memb_resized_volume_cpu > threshold_0_semi_surpervised ] = 0
+
+            # ========================================================
+            assert norm_pred_edt is not None
+            norm_pred_edt_float=np.abs(-(norm_pred_edt.astype(np.float32)-9.0)/9.0)
+            nib_save(norm_pred_edt_float, this_file_save_topo_path)
+
+            torch_norm_edt=torch.as_tensor(norm_pred_edt_float.transpose([2, 0, 1]),device=gpu_device)
+            mean_square_error_loss = mean_squared_log_error(torch_norm_edt, gt_memb)
+            mean_square_error_list.append(mean_square_error_loss * nucleus_number_cell)
+            #=========================================================
+            # calculate the distance from backgroud to labelmembrane
+
+            volume_filtration = norm_pred_edt[np.newaxis, ...]
+            cubical_persistence = CubicalPersistence((0, 1, 2))
+            volume_cubical = cubical_persistence.fit_transform(volume_filtration)
+            # cubical_persistence.plot(volume_cubical)
+            # print(volume_cubical)
+            volume_h_arr = volume_cubical[0, :, 2].astype(int)
+            v_h0_num, v_h1_num, v_h2_num = np.unique(volume_h_arr, return_counts=True)[1]
+
+            pred_h2_pd = volume_cubical[0, v_h0_num + v_h1_num:, :]
+            # print(pred_h2_pd.shape)
+
+            # print(v_h2_num)
+            pred_h2_pd = pred_h2_pd[(pred_h2_pd[:, 1] - pred_h2_pd[:, 0]) > 1, :]
+            # cubical_persistence.plot(pred_h2_pd[np.newaxis,...])
+            logging.info('membrane threshold number===>'+str(threshold_0_semi_surpervised))
+            logging.info('total topological components of the persistent homology '+str(volume_cubical.shape))
+            logging.info('the living time larger than 1, 2-dimensional hole in 3D Number '+ str(pred_h2_pd.shape))
+            logging.info('nuclei number is here: '+str(nucleus_number_cell))
+            error_=abs(nucleus_number_cell-pred_h2_pd.shape[0])
+            logging.info('2-dimensional hole difference: '+str(error_))
+            appedning_error_list.append(error_)
 
         vnet_softmax_dice_score_loss = vnet_softmax_dice_score(pred_memb, gt_memb)
         vnet_dice_score_list.append(vnet_softmax_dice_score_loss * nucleus_number_cell)  # less is better
 
         # ==========================================================================
+        # if not os.path.exists(this_file_save_path) or not is_topo_validating:
         pred_memb = pred_memb.cpu().numpy().transpose([1, 2, 0])
         pred_memb_resized = resize(pred_memb.astype(np.float32), raw_image_shape, mode='constant', cval=0, order=1,
                                    anti_aliasing=True)
-        save_path = os.path.join(savepath, embryo_name + '_' + time_point + "_segMemb.nii.gz")
-        if len(torch.unique(gt_memb))==2 and memb_edt_threshold is None:
+        if not is_nuc_labelled and len(torch.unique(gt_memb))==2 and memb_edt_threshold is None and not is_topo_validating:
             pred_memb_resized_tem=np.zeros(pred_memb_resized.shape)
             pred_memb_resized_tem[pred_memb_resized>0.3]=1
-            nib_save((pred_memb_resized_tem).astype(np.int16), save_path)
-        else:
-            nib_save((pred_memb_resized * 256).astype(np.int16), save_path)
+            nib_save((pred_memb_resized_tem).astype(np.int16), this_file_save_path)
+        elif not is_topo_validating:
+            nib_save((pred_memb_resized * 256).astype(np.int16), this_file_save_path)
         # ====================================================================
 
-        detail_error_dict[embryo_name + '_' + str(time_point).zfill(3)] = [mean_square_error_loss, psnr_,
+        detail_error_dict[embryo_name + '_' + str(time_point).zfill(3)] = [mean_square_error_loss, error_,
                                                                            vnet_softmax_dice_score_loss]
 
     # todo: output csv/excel
     mean_square_error_valid = sum(mean_square_error_list) / len(mean_square_error_list)
-    psnr_valid = sum(psnr_list) / len(psnr_list)
+    psnr_valid = sum(appedning_error_list) / len(appedning_error_list)
     vnet_dice_score_valid = sum(vnet_dice_score_list) / len(vnet_dice_score_list)
 
     model.train()

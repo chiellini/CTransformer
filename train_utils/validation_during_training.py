@@ -16,25 +16,27 @@ from utils.data_io import nib_load
 from utils.seg_cell_utils import remap_seg_cell_to_gt
 
 
-def validate_memb_seg_assembly(this_model, gpu_device, integrated_args):
+def validate_memb_seg_assembly(this_model, gpu_device, integrated_args,topo_threshold=0.8):
     # =============================================================
     #  generating seg memb niigz files
     # =============================================================
     Dataset = getattr(datasets, integrated_args.valid_dataset_name)
-
-
-
     #  Prepare (or clear) in order to update all files
     if integrated_args.get('workflow_step', None) == '2_VALIDATE':
         # for validation during training
         saving_prediction_path = os.path.join('./OutputData', integrated_args.net + '_validating', 'SegMemb')
         validation_dataset = Dataset(is_input_nuc_channel=integrated_args.is_input_nuc_channel,
                                      transforms=integrated_args.valid_transforms)
-    elif integrated_args.get('workflow_step', None) == '5_FINAL_EVALUATE':
+    elif integrated_args.get('workflow_step', None) == '5_TopologicalLoss_VALIDATE':
         # for validation during training
-        saving_prediction_path = os.path.join('./OutputData', integrated_args.net + '_final_evaluating', 'SegMemb')
+        saving_prediction_path = os.path.join('./OutputData', integrated_args.net + '_topoloss_valuating', 'SegMemb')
         validation_dataset = Dataset(datasource_root=integrated_args.valid_data_dir,
                                      seg_membrane_input_root=integrated_args.seg_membrane_input_root,
+                                     transforms=integrated_args.valid_transforms)
+    elif integrated_args.get('workflow_step', None) == '5_TopologyConstraint_VALIDATE':
+        # for validation during training
+        saving_prediction_path = os.path.join('./OutputData', integrated_args.net + '_topology_valuating', 'SegMemb')
+        validation_dataset = Dataset(is_input_nuc_channel=integrated_args.is_input_nuc_channel,
                                      transforms=integrated_args.valid_transforms)
     else:
         raise Exception('ERROR workflow_step parameter in yaml')
@@ -61,7 +63,9 @@ def validate_memb_seg_assembly(this_model, gpu_device, integrated_args):
             embryo_names=validation_dataset.get_embryo_names(),
             validation_dataset_root=integrated_args.valid_data_dir,
             is_nuc_labelled=integrated_args.get('is_nuc_labelled',False),
-            memb_edt_threshold=integrated_args.get('mem_edt_threshold',None)
+            memb_edt_threshold=integrated_args.get('mem_edt_threshold',None),
+            is_topo_validating=(integrated_args.get('workflow_step', None) == '5_TopologyConstraint_VALIDATE'),
+            topo_threshold=topo_threshold
             # visualizer=visualizer,  # whether keep snap
         )
     # =====================================================================================================

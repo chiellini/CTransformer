@@ -35,6 +35,7 @@ cudnn.benchmark = True  # let auto-tuner find the most efficient network (used i
 this_parameters = argparse.ArgumentParser()
 this_parameters.add_argument('-cfg', '--cfg', default='TRAIN', required=True, type=str,
                              help='Your detailed configuration of the network')
+this_parameters.add_argument('--logging_suffix',required=True)
 this_parameters.add_argument('-gpu', '--gpu', default=[0,1], type=str,
                              help='support one GPU & multiple GPUs.')
 # this_parameters.add_argument('-restore', '--restore', default='', type=str)
@@ -195,11 +196,15 @@ def main():
 
             # print(torch.unique(output_pred,return_counts=True))
             loss_geo = this_criterion(output_pred, labeled_mem_nuc_gt, **integrated_args.criterion_kwargs)
-            loss_topo=wasserstein_distance_torch(output_pred,labeled_mem_nuc_gt,integrated_args.batch_size,integrated_args.get('is_connect_visdom',False),visualizer)
+            if integrated_args.get('is_topological_loss',False):
+
+                loss_topo=wasserstein_distance_torch(output_pred,labeled_mem_nuc_gt,integrated_args.batch_size,integrated_args.get('is_connect_visdom',False),visualizer)
+            else:
+                loss_topo=0
             weight_for_loss=(labeled_mem_nuc_gt!=0).sum()/(labeled_mem_nuc_gt==0).sum()
             print(weight_for_loss,loss_topo,loss_geo)
             # print()
-            loss=loss_geo*weight_for_loss+loss_topo*weight_for_loss*0.01
+            loss=loss_geo*weight_for_loss+loss_topo*weight_for_loss*0.00001
             # loss=loss_geo*weight_for_loss
 
 

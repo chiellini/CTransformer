@@ -12,7 +12,7 @@ is_input_nuc_channel: True
 
 
 dataset_name: NiigzTestDataset
-trained_model: ./ckpts/SwinUNETR_1_20230904/model_epoch_5000_best.pth
+trained_model: ./ckpts/TUNETr_20231009/model_epoch_5150_topoloss_best.pth
 seed: 1024
 
 
@@ -31,3 +31,5 @@ test_transforms: # for testing
 valid_data_dir: ./DataSource/TrainingandEvaluation/evaluation
 is_nuc_labelled: True
 mem_edt_threshold: 9
+is_predict_membrane: True
+is_get_cell: True

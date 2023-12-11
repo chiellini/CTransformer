@@ -22,6 +22,7 @@ def validate_test_evaluate_membrane2cell(integrated_args):
         file_names = glob.glob(os.path.join('./OutputData', integrated_args.net + '_validating', 'SegMemb', '*segMemb.nii.gz'))
         saving_segCell_path=os.path.join('./OutputData', integrated_args.net + '_validating', 'SegCell')
         print(file_names)
+
     elif integrated_args.get('workflow_step', None) == '3_TEST':
         # for validation during training
         for sub_folder in ['training','evaluation']:
@@ -35,27 +36,56 @@ def validate_test_evaluate_membrane2cell(integrated_args):
         file_names = glob.glob(os.path.join('./OutputData', integrated_args.net + '_final_evaluating', 'SegMemb', '*segMemb.nii.gz'))
         saving_segCell_path=os.path.join('./OutputData', integrated_args.net + '_final_evaluating', 'SegCell')
         print(file_names)
+    elif integrated_args.get('workflow_step', None) == '5_TopologyConstraint_VALIDATE':
+        # for validation during training
+        file_names = glob.glob(os.path.join('./OutputData', integrated_args.net + '_topology_valuating', 'SegMemb', '*segMemb_topo.nii.gz'))
+        saving_segCell_path=os.path.join('./OutputData', integrated_args.net + '_topology_valuating', 'SegCell')
+        print(file_names)
+
+
+    # for automatically segmentation
+    if integrated_args.get('workflow_step', None) == '3_RUN':
+        # for validation during training
+        for sub_embryo_folder in integrated_args.running_embryo_names:
+            file_names = glob.glob(
+                os.path.join(integrated_args.output_data_path, sub_embryo_folder,'SegMemb', '*segMemb.nii.gz'))
+            saving_segCell_path = os.path.join(integrated_args.output_data_path, sub_embryo_folder,'SegCell')
+            # file_names=file_names+file_names_this
+
+            # ========================================================================
+            embryo_egg_edge = None
+            parameters = []
+            for file_name in file_names:
+                # parameters.append([embryo_name, file_name, embryo_average_mask, args.is_nuc_labelled,args.get('mem_edt_threshold', None),args.predict_data_path])
+                parameters.append([saving_segCell_path, file_name, embryo_egg_edge, integrated_args])
+
+                # segment_membrane([embryo_name, file_name, embryo_mask])
+            mp_cpu_num = min(len(parameters), int(mp.cpu_count() / 2))
+            print('all cpu process is ', mp.cpu_count(), 'we created ', mp_cpu_num)
+            mpPool = mp.Pool(mp_cpu_num)
+            for _ in tqdm(mpPool.imap_unordered(instance_segmentation_watershed, parameters), total=len(parameters),
+                          desc="{} membrane --> cell, all cpu process is {}, we created {}".format('validating embryo',
+                                                                                                   str(mp.cpu_count()),
+                                                                                                   str(mp_cpu_num))):
+                pass
     else:
-        file_names=glob.glob(os.path.join(integrated_args.segmented_membrane_path, '*segMemb.nii.gz'))
-        saving_segCell_path=os.path.join(integrated_args.segmented_membrane_path, 'SegCell')
+        # print(file_names)
+        # embryo_average_mask = get_eggshell(raw_image_dir=args.validate_data_path,wide_type_embryo_names=embryo_names)
+        embryo_egg_edge = None
+        parameters = []
+        for file_name in file_names:
+            # parameters.append([embryo_name, file_name, embryo_average_mask, args.is_nuc_labelled,args.get('mem_edt_threshold', None),args.predict_data_path])
+            parameters.append([saving_segCell_path, file_name, embryo_egg_edge, integrated_args])
 
-        # todo: for automatically segmentation
-    # embryo_average_mask = get_eggshell(raw_image_dir=args.validate_data_path,wide_type_embryo_names=embryo_names)
-    embryo_egg_edge = None
-    parameters = []
-    for file_name in file_names:
-        # parameters.append([embryo_name, file_name, embryo_average_mask, args.is_nuc_labelled,args.get('mem_edt_threshold', None),args.predict_data_path])
-        parameters.append([saving_segCell_path, file_name, embryo_egg_edge, integrated_args])
-
-        # segment_membrane([embryo_name, file_name, embryo_mask])
-    mp_cpu_num = min(len(parameters),int(mp.cpu_count() / 2))
-    print('all cpu process is ', mp.cpu_count(), 'we created ', mp_cpu_num)
-    mpPool = mp.Pool(mp_cpu_num)
-    for _ in tqdm(mpPool.imap_unordered(instance_segmentation_watershed, parameters), total=len(parameters),
-                  desc="{} membrane --> cell, all cpu process is {}, we created {}".format('validating embryo',
-                                                                                           str(mp.cpu_count()),
-                                                                                           str(mp_cpu_num))):
-        pass
+            # segment_membrane([embryo_name, file_name, embryo_mask])
+        mp_cpu_num = min(len(parameters),int(mp.cpu_count() / 2))
+        print('all cpu process is ', mp.cpu_count(), 'we created ', mp_cpu_num)
+        mpPool = mp.Pool(mp_cpu_num)
+        for _ in tqdm(mpPool.imap_unordered(instance_segmentation_watershed, parameters), total=len(parameters),
+                      desc="{} membrane --> cell, all cpu process is {}, we created {}".format('validating embryo',
+                                                                                               str(mp.cpu_count()),
+                                                                                               str(mp_cpu_num))):
+            pass
 
 def run_membrane2cell(args):
     '''

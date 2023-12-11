@@ -8,7 +8,7 @@ import pandas as pd
 import multiprocessing as mp
 from scipy import ndimage, stats
 import pickle
-from skimage.morphology import h_maxima, binary_opening,ball
+from skimage.morphology import h_maxima, binary_opening, ball
 from skimage.segmentation import watershed
 from scipy.ndimage.morphology import binary_closing, distance_transform_edt
 # from skimage.measure import marching_cubes_lewiner, mesh_surface_area
@@ -20,6 +20,7 @@ from data_utils.augmentations import contour_distance
 from utils.data_io import nib_load, nib_save
 from segmentation_utils.traditional_processing import embryo_egg_edge_generation
 
+
 # =========================================================================
 #   main function for post prediction
 # =========================================================================
@@ -27,17 +28,21 @@ def instance_segmentation_watershed(para):
     # using watershed instance segmentation
     # transform the binary segmentation (enhanced image) result to the single cell
     segCell_saving_path = para[0]
-    file_path = para[1]  # the path of segMemb file (memb segmentation result)
+    segMemb_file_path = para[1]  # the path of segMemb file (memb segmentation result)
     egg_shell = para[2]
-    args = para[3]
+    integrated_args = para[3]
     # print(para)
-    embryo_name,tp=os.path.basename(file_path).split("_")[:2]
-    embryo_name_tp = "_".join([embryo_name,tp])
+    embryo_name, tp = os.path.basename(segMemb_file_path).split("_")[:2]
+    embryo_name_tp = "_".join([embryo_name, tp])
 
-    if args.get('is_nuc_labelled', False):
-
-        # the segNuc file have only one pixel for each nuc, Dr. Cao will dialation to bigger (radius 8)
-        segNuc_file = os.path.join(args.valid_data_dir, "SegNuc", embryo_name_tp + "_segNuc.nii.gz")
+    if integrated_args.get('is_nuc_labelled', False):
+        if integrated_args.get('run_data_path',None) is not None and \
+                os.path.exists(os.path.join(integrated_args.get('run_data_path',None), embryo_name, 'AnnotatedNuc')):
+                segNuc_file = os.path.join(integrated_args.run_data_path, embryo_name, 'AnnotatedNuc',
+                                           embryo_name_tp + "_annotatedNuc.nii.gz")
+        else:
+            # the segNuc file have only one pixel for each nuc, Dr. Cao will dialation to bigger (radius 8)
+            segNuc_file = os.path.join(integrated_args.valid_data_dir, "SegNuc", embryo_name_tp + "_segNuc.nii.gz")
         # print('binary membrane ->> instance segmentation is_nuc_labelled TRUE and mem_edt is not none')
 
         # print('reading seg membrane ', file_path, 'seg nucleus file', segNuc_file)
@@ -50,25 +55,35 @@ def instance_segmentation_watershed(para):
 
         # marker_volume = ndimage.morphology.grey_dilation(marker_volume, structure=np.ones((7, 7, 7))) - 1
 
-        nucleus_marker_footprint=ball(7-int(int(tp)/100))
-        marker_volume= ndimage.morphology.grey_dilation(marker_volume,footprint=nucleus_marker_footprint)
+        nucleus_marker_footprint = ball(3 - int(int(tp) / 100))
+        marker_volume = ndimage.morphology.grey_dilation(marker_volume, footprint=nucleus_marker_footprint)
 
         # add background seeds
-        marker_volume[0:2, :, :] = 10000
-        marker_volume[:, 0:2, :] = 10000
-        marker_volume[:, :, 0:2] = 10000
-        marker_volume[-3:-1, :, ] = 10000
-        marker_volume[:, -3:-1, :] = 10000
-        marker_volume[:, :, -3:-1] = 10000
+        marker_volume[0:6, :, :] = 10000
+        marker_volume[:, 0:6, :] = 10000
+        marker_volume[:, :, 0:6] = 10000
+        marker_volume[-7:-1, :, ] = 10000
+        marker_volume[:, -7:-1, :] = 10000
+        marker_volume[:, :, -7:-1] = 10000
         # Combine sisters
 
-        memb_edt = nib_load(file_path)  # * egg_shell
-        if len(np.unique(memb_edt))==2:
-            memb_edt=contour_distance(memb_edt,d_threshold=9)
-        # add an edge for the whole embryo
-        embryo_egg_edge=embryo_egg_edge_generation(memb_edt)
-        edge_intensity_should_be=max(np.mean(memb_edt[embryo_egg_edge]),np.median(memb_edt[embryo_egg_edge]))
-        memb_edt[embryo_egg_edge]=edge_intensity_should_be/0.85
+        memb_edt = nib_load(segMemb_file_path)  # * egg_shell
+        if len(np.unique(memb_edt)) == 2:
+            memb_edt = contour_distance(memb_edt, d_threshold=9)
+
+        # # =================add an edge for the whole embryo=================================
+        # if int(tp)>155: # 155
+        #     embryo_egg_edge = embryo_egg_edge_generation(memb_edt)
+        #     edge_intensity_should_be = max(np.mean(memb_edt[embryo_egg_edge]), np.median(memb_edt[embryo_egg_edge]))
+        #     # Assign use dialation, adding use erosion
+        #     memb_edt[embryo_egg_edge] = edge_intensity_should_be / 0.85
+        #     # memb_edt[embryo_egg_edge]=memb_edt[embryo_egg_edge]+edge_intensity_should_be/0.1
+        #     np.clip(memb_edt,0,255)
+        # saving_enhanced_edge=os.path.join(os.path.dirname(segMemb_file_path).replace('SegMemb','EdgeEnhancedSegMemb'),
+        #                                   embryo_name_tp+'_enhanceSegMemb.nii.gz')
+        # nib_save(memb_edt.astype(np.uint8), saving_enhanced_edge)
+
+
         # =============== change to binary front distance ========================
         # center_mask = memb_edt > (memb_edt.max() * 0.90)
         # center_mask = get_largest_connected_region(center_mask)
@@ -76,12 +91,12 @@ def instance_segmentation_watershed(para):
         # memb_edt = center_distance.max() - center_distance
 
         # add background seeds
-        memb_edt[0:3, :, :] = 0
-        memb_edt[:, 0:3, :] = 0
-        memb_edt[:, :, 0:3] = 0
-        memb_edt[-4:-1, :, :] = 0
-        memb_edt[:, -4:-1, :] = 0
-        memb_edt[:, :, -4:-1] = 0
+        memb_edt[0:8, :, :] = 0
+        memb_edt[:, 0:8, :] = 0
+        memb_edt[:, :, 0:8] = 0
+        memb_edt[-9:-1, :, :] = 0
+        memb_edt[:, -9:-1, :] = 0
+        memb_edt[:, :, -9:-1] = 0
 
         watershed_seg = watershed(memb_edt, marker_volume.astype(np.uint16), watershed_line=True)
         #  set background label as zero
@@ -96,26 +111,30 @@ def instance_segmentation_watershed(para):
         #         watershed_seg[watershed_seg == i] = 0
 
         # Save the segmented cells result!!!!!
-
-        save_name = os.path.join(segCell_saving_path, embryo_name_tp+"_segCell.nii.gz")
-        nib_save(watershed_seg.astype(np.uint16), save_name)
+        saving_path = os.path.join(segCell_saving_path, embryo_name_tp + "_segCell.nii.gz")
+        nib_save(watershed_seg.astype(np.uint16), saving_path)
         print('Finished: ', embryo_name_tp, 'segMemb ---> segCell !')
 
 
-    elif not args.get('is_nuc_labelled', False) and args.get('mem_edt_threshold', None) is not None:
+    elif not integrated_args.get('is_nuc_labelled', False) and integrated_args.get('mem_edt_threshold',
+                                                                                   None) is not None:
         print('binary membrane ->> instance segmentation is_nuc_labelled False and mem_edt_treshold is not None')
 
         pass
-    elif not args.get('is_nuc_labelled', False):
+    elif not integrated_args.get('is_nuc_labelled', False):
         # Using clustering and
         print('binary membrane ->> instance segmentation is_nuc_labelled False')
-        image0=nib_load(file_path)
+        image0 = nib_load(segMemb_file_path)
         # Check input is binary image
         labels = np.unique(image0)
         if len(labels) != 2:
-            threshold_tmp = 256 *0.5
+            if integrated_args.get('topology_constraint', False):
+                threshold_tmp = 0.5
+            else:
+                threshold_tmp = 256 * 0.5
 
-            print('Input of post-processing NNNNNNOTTTTTTTT binary, and the half of max threshold is set as : ',threshold_tmp)
+            print('Input of post-processing NNNNNNOTTTTTTTT binary, and the half of max threshold is set as : ',
+                  threshold_tmp)
             # threhod_tmp = 256 * (args.get('mem_edt_threshold', 15) - 2) / args.get('mem_edt_threshold', 15)
             image_tmp = np.zeros(image0.shape)
             image_tmp[image0 > threshold_tmp] = 1
@@ -132,7 +151,7 @@ def instance_segmentation_watershed(para):
         # ===========================================================
         #               Construct weighted graphload ?
         # ===========================================================
-        print('constructing weighted graph load for ',embryo_name_tp)
+        print('constructing weighted graph load for ', embryo_name_tp)
         point_list, edge_list, edge_weight_list = construct_weighted_graph(cell_bin_image, local_max_h=1)
         # ===========================================================
         #        CLuster points based on their connections
@@ -187,7 +206,7 @@ def instance_segmentation_watershed(para):
         # ===========================================================
         #  Deal with over segmentation based on clutered local maximum
         # ===========================================================
-        print('deleting the over segmentation based on clustered local maximum ',embryo_name_tp)
+        print('deleting the over segmentation based on clustered local maximum ', embryo_name_tp)
         merged_seg = watershed_seg.copy()
         for one_merged_points in point_tomerge_list:
             first_point = point_list[one_merged_points[0]]
@@ -200,7 +219,7 @@ def instance_segmentation_watershed(para):
             one_mask_closed = ndimage.binary_closing(one_mask)
             merged_seg[one_mask_closed != 0] = one_label
         # Set background as 0
-        background_label = mode(merged_seg, axis=None,keepdims=True)[0][0]
+        background_label = mode(merged_seg, axis=None, keepdims=True)[0][0]
         merged_seg[merged_seg == background_label] = 0
         merged_seg = set_boundary_zero(merged_seg)
         # ===========================================================
@@ -211,8 +230,8 @@ def instance_segmentation_watershed(para):
         # ===========================================================
         #  Save final result
         # ===========================================================
-        save_name = os.path.join(segCell_saving_path, embryo_name_tp+"_segCell.nii.gz")
-        nib_save(merged_seg.transpose([2,1,0]),save_name)
+        save_name = os.path.join(segCell_saving_path, embryo_name_tp + "_segCell.nii.gz")
+        nib_save(merged_seg.transpose([2, 1, 0]), save_name)
         print('Finished: ', embryo_name_tp, 'segMemb ---> segCell !')
 
 
