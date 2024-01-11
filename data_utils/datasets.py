@@ -36,7 +36,7 @@ class NiigzRunDataset(Dataset):
         :param suffix:
         :param max_times:
         """
-        self.paths_memb,self.paths_nuc = get_all_stack(root, embryo_names, suffix=suffix)
+        self.paths_memb, self.paths_nuc = get_all_stack(root, embryo_names, suffix=suffix)
         # print(self.paths)
         self.embryo_tp_names = [os.path.basename(path).split(".")[0] for path in self.paths_memb]
         self.is_input_nuc_channel = is_input_nuc_channel
@@ -60,11 +60,11 @@ class NiigzRunDataset(Dataset):
             x_raw_image = self.volume2tensor(raw_image_2channel, add_channel=False,
                                              dim_order=[0, 3, 1, 2])  # [Channel, Depth, Height, Width]
             # seg_edt_memb_nuc = self.volume2tensor(seg_edt_memb, add_channel=True, dim_order=[2, 0, 1])
-            return x_raw_image,raw_memb_nii_arr.shape
+            return x_raw_image, raw_memb_nii_arr.shape
         elif not self.is_input_nuc_channel:
             raw_memb = self.transforms([raw_memb_nii_arr], stack_name)
             raw_memb = self.volume2tensor(raw_memb, add_channel=True, dim_order=[2, 0, 1])
-            return raw_memb,raw_memb_nii_arr.shape
+            return raw_memb, raw_memb_nii_arr.shape
 
     def volume2tensor(self, volumes0, add_channel=True, dim_order=None):
 
@@ -217,7 +217,7 @@ class NiigzValidateDataset(Dataset):
     not to include different groundtruth here
     """
 
-    def __init__(self, mem_edt_threshold=None,root="./DataSource/TrainingandEvaluation/evaluation",
+    def __init__(self, mem_edt_threshold=None, root="./DataSource/TrainingandEvaluation/evaluation",
                  is_input_nuc_channel=True,
                  transforms=None, suffix="*.nii.gz"):
         """
@@ -475,13 +475,142 @@ class NiigzTrainDataset(Dataset):
         return self.embryos_name_tp
 
 
+class NiigzSynthesizedTrainDataset(Dataset):
+    def __init__(self,
+                 manual_seg_memb_data_root=r'/home/cimda/zelinli/CellAtlas/DataSource/TrainingandEvaluation/training',
+                 pesudo_seg_memb_data_root="/home/cimda/INNERDisk1/ZELIN_MEMB_DATA/pesudo_gt_processed",
+                 raw_images_data_root=r'/home/cimda/zelinli/CellAtlas/DataSource/RunningDataset',
+                 mem_edt_threshold=None,
+                 is_input_nuc_channel=True,
+                 transforms=None, suffix="*.nii.gz"):
+        """
+
+        :param membrane_names:
+        :param root:
+        :param for_train:
+        :param is_labelled_memb:
+        :param transforms:
+        :param suffix:
+        :param max_times:
+        """
+        # if membrane_names is None:
+        #     membrane_names = [name for name in os.listdir(root) if os.path.isdir(os.path.join(root, name))]
+        # no seg nuc now
+        self.raw_images_data_root = raw_images_data_root
+        self.pesudo_seg_memb_data_root = pesudo_seg_memb_data_root
+        paths_manuals_seg_memb = glob.glob(os.path.join(manual_seg_memb_data_root, 'SegMemb', suffix))
+        paths_pesudo_seg_memb = glob.glob(os.path.join(pesudo_seg_memb_data_root, 'SegMemb', suffix))
+        self.paths_synthesized_seg_memb = paths_manuals_seg_memb + paths_pesudo_seg_memb
+        # self.paths_nuc = glob.glob(os.path.join(root, 'RawNuc', suffix))
+        self.manual_len = len(paths_manuals_seg_memb)
+        self.embryos_name_tp = ['_'.join(os.path.basename(path).split(".")[0].split('_')[:2]) for path in
+                                self.paths_synthesized_seg_memb]
+        self.is_input_nuc_channel = is_input_nuc_channel
+        self.mem_edt_threshold = mem_edt_threshold
+        self.transforms = eval(transforms or "Identity()")  #
+        self.suffix = suffix
+
+    def __getitem__(self, item):
+        if item < self.manual_len:
+            gt_this_weight = 1
+        else:
+            gt_this_weight=0.3
+        embryo_name_tp = self.embryos_name_tp[item]
+        # print('loading ', self.paths[item])
+        loaded_dict = {}
+        embryo_name_this = embryo_name_tp.split('_')[0]
+        # seg memb must exist, otherwise what to train????
+        if self.is_input_nuc_channel:
+            loaded_dict['raw_memb'] = nib.load(
+                os.path.join(self.raw_images_data_root, embryo_name_this, 'RawMemb',
+                             '{}_rawMemb.nii.gz'.format(embryo_name_tp))).get_fdata()
+            loaded_dict['raw_nuc'] = nib.load(
+                os.path.join(self.raw_images_data_root, embryo_name_this, 'RawNuc',
+                             '{}_rawNuc.nii.gz'.format(embryo_name_tp))).get_fdata()
+            loaded_dict['seg_memb'] = nib.load(self.paths_synthesized_seg_memb[item]).get_fdata()
+            # todo: use different edt_threshold for raw mem, seg mem, and seg nuc?
+            if self.mem_edt_threshold is not None:
+                labelled_memb = contour_distance(loaded_dict["seg_memb"], d_threshold=self.mem_edt_threshold)
+                raw_memb, raw_nuc, seg_edt_memb = self.transforms(
+                    [loaded_dict["raw_memb"], loaded_dict["raw_nuc"], labelled_memb], embryo_name_tp)
+            else:
+                raw_memb, raw_nuc, seg_edt_memb = self.transforms(
+                    [loaded_dict["raw_memb"], loaded_dict["raw_nuc"], loaded_dict['seg_memb']], embryo_name_tp)
+            raw_image_2channel = np.stack([raw_memb, raw_nuc],
+                                          axis=0)  # [Channel, Height(x), Width(y),Depth(z)] : 2, width, height, depth
+            x_raw_image = self.volume2tensor(raw_image_2channel, add_channel=False,
+                                             dim_order=[0, 3, 1, 2])  # [Channel, Depth, Height, Width]
+            seg_edt_memb = self.volume2tensor(seg_edt_memb, add_channel=True, dim_order=[2, 0, 1])
+            # print('raw_image_2channel  ', type(raw_image_2channel),raw_image_2channel.shape)
+            # print('input raw image 2 channel [Channel, Depth, Height, Width] ', type(x_raw_image),x_raw_image.shape)
+            # print('labelled image edt [Channel, Depth, Height, Width]',type(seg_edt_memb_nuc),seg_edt_memb_nuc.shape)
+            return x_raw_image, seg_edt_memb, gt_this_weight
+
+        elif not self.is_input_nuc_channel:
+            if self.mem_edt_threshold:
+                # print('--getting edt of raw mem and labeled grouptruth--', item, stack_name)
+                labelled_memb = contour_distance(loaded_dict["seg_memb"], d_threshold=self.mem_edt_threshold)
+            else:
+                labelled_memb = loaded_dict["seg_memb"]
+            raw_memb, seg_memb = self.transforms([loaded_dict["raw_memb"], labelled_memb], embryo_name_tp)
+            # print(self.transforms)
+            # print(raw_mem,seg_mem)
+            raw_memb, seg_memb = self.volume2tensor([raw_memb, seg_memb], dim_order=[2, 0, 1])
+            return raw_memb, seg_memb, gt_this_weight
+
+    def volume2tensor(self, volumes0, add_channel=True, dim_order=None):
+
+        '''
+
+        :param volumes0: raw_memb, seg_memb, raw_nuc, seg_nuc
+        :param dim_order:
+        :return:
+        '''
+        volumes = volumes0 if isinstance(volumes0, list) else [volumes0]
+        outputs = []
+        for volume in volumes:
+            # add one axis, 3D=>4D add channel
+            if add_channel:
+                volume = volume.transpose(dim_order)[np.newaxis, ...]  # add a batch size dimension here
+            else:
+                volume = volume.transpose(dim_order)
+            # print(volume.shape)
+            volume = np.ascontiguousarray(volume)  #
+            # print(volume.shape)
+            volume = torch.from_numpy(volume)
+            outputs.append(volume)
+
+        return outputs if isinstance(volumes0, list) else outputs[0]
+
+    def __len__(self):
+        return len(self.embryos_name_tp)
+
+    def __str__(self):
+        print(self.embryos_name_tp)
+        print('training embryo num: ', len(self.embryos_name_tp))
+        print('is load nuc: ', self.is_labelled_nuc)
+        print('is return membrane target(labelled membrane): ', self.is_labelled_memb)
+        return 'Training data'
+
+    # def collate(self, batch):
+    #     if len(batch) == 1:
+    #         out_batch = [v for v in batch]
+    #         out_batch = [x.unsqueeze(0) for x in out_batch]
+    #     else:
+    #         out_batch = [torch.stack(tuple(v)) for v in zip(*batch)]
+    #
+    #     return out_batch
+    def get_embryo_names(self):
+        return self.embryos_name_tp
+
+
 class NiigzMembraneEnhancementDataset(Dataset):
     """
     not to include different groundtruth here
     """
 
     def __init__(self, datasource_root,
-                 seg_membrane_input_root,mem_edt_threshold=None,
+                 seg_membrane_input_root, mem_edt_threshold=None,
                  is_input_nuc_channel=True,
                  transforms=None, suffix="*.nii.gz"):
         """
@@ -517,14 +646,14 @@ class NiigzMembraneEnhancementDataset(Dataset):
             os.path.join(self.data_seg_membrane_root, '{}_segMemb.nii.gz'.format(embryo_name_tp))).get_fdata()
         loaded_dict['raw_memb'] = nib.load(
             os.path.join(self.datasource_root, 'RawMemb', '{}_rawMemb.nii.gz'.format(embryo_name_tp))).get_fdata()
-        raw_image_shape=loaded_dict['raw_memb'].shape
+        raw_image_shape = loaded_dict['raw_memb'].shape
         # todo: use different edt_threshold for raw mem, seg mem, and seg nuc?
         if self.mem_edt_threshold is not None:
             labelled_memb = contour_distance(loaded_dict["seg_memb"], d_threshold=self.mem_edt_threshold)
         else:
-            labelled_memb=loaded_dict['seg_memb']
+            labelled_memb = loaded_dict['seg_memb']
         raw_seg_memb, raw_memb, gt_seg_memb = self.transforms(
-            [loaded_dict["raw_seg_memb"], loaded_dict['raw_memb'], labelled_memb], embryo_name_tp,2)
+            [loaded_dict["raw_seg_memb"], loaded_dict['raw_memb'], labelled_memb], embryo_name_tp, 2)
         raw_image_2channel = np.stack([raw_seg_memb, raw_memb], axis=0)
         x_raw_image = self.volume2tensor(raw_image_2channel, add_channel=False,
                                          dim_order=[0, 3, 1, 2])  # [Channel, Depth, Height, Width]
@@ -533,8 +662,9 @@ class NiigzMembraneEnhancementDataset(Dataset):
         cell_nucleus_number = len(np.unique(
             nib_load(os.path.join(self.datasource_root, 'SegNuc', '{}_segNuc.nii.gz'.format(embryo_name_tp)))))
         # print(cell_nucleus_number)
-        return x_raw_image, seg_edt_memb, raw_image_shape,os.path.join(self.datasource_root, 'SegMembEDTPD',
-                                                       '{}.npy'.format(embryo_name_tp)),cell_nucleus_number
+        return x_raw_image, seg_edt_memb, raw_image_shape, os.path.join(self.datasource_root, 'SegMembEDTPD',
+                                                                        '{}.npy'.format(
+                                                                            embryo_name_tp)), cell_nucleus_number
 
     def volume2tensor(self, volumes0, add_channel=True, dim_order=None):
 
@@ -590,7 +720,7 @@ class MemNucEdtTrainDataset(NiigzTrainDataset):
     include different groundtruth here
     """
 
-    def __init__(self, membrane_names, mem_edt_threshold,root="DataSource", for_train=True, nuc_edt_threshold=15,
+    def __init__(self, membrane_names, mem_edt_threshold, root="DataSource", for_train=True, nuc_edt_threshold=15,
                  is_input_pixel_to_nuc_dis=False,
                  transforms=None, suffix="*.pkl", max_times=None):
         super().__init__(membrane_names, root, for_train, mem_edt_threshold, transforms, suffix, max_times,

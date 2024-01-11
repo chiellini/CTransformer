@@ -6,7 +6,7 @@ import random
 import shutil
 import numpy as np
 import torch
-import setproctitle
+# import setproctitle
 import torch.optim
 import torch.backends.cudnn as cudnn
 from torch.utils.data import DataLoader

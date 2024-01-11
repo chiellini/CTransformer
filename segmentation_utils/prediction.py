@@ -15,11 +15,11 @@ from torchmetrics.functional import dice, mean_squared_log_error
 from torchmetrics.functional.image import peak_signal_noise_ratio
 from gtda.homology import CubicalPersistence
 
-from data_utils.augmentations import contour_distance
+# from data_utils.augmentations import contour_distance
 #  import user defined library
 from .ProcessLib import delete_isolate_labels
 from utils.data_io import nib_save, nib_load
-from train_utils.criterions import vnet_softmax_dice_score
+from train_utils.criterions import VNet_soft_dice_score_loss
 
 
 def testing_multiple_tiler_seg_memb(test_dataloader, model, output_size, savepath, embryo_names, tiler_shape,
@@ -149,8 +149,11 @@ def running_seg_memb(running_dataloader, model, gpu_device, savepath, embryo_nam
         # print(torch.unique(pred_memb))
 
         pred_memb_resized = pred_memb.cpu().numpy().transpose([1, 2, 0])
-        pred_memb_resized = resize(pred_memb_resized.astype(float), raw_image_shape, mode='constant', cval=0, order=0,
-                                   anti_aliasing=False)
+        # print(np.unique(pred_memb_resized))
+        if not isinstance(raw_image_shape,tuple):
+            raw_image_shape_normal=(raw_image_shape[0].item(),raw_image_shape[1].item(),raw_image_shape[2].item())
+            raw_image_shape=raw_image_shape_normal
+        pred_memb_resized = resize(pred_memb_resized.astype(float), raw_image_shape, order=0,anti_aliasing=False)
 
         #  binary prediction
         # =============for regression to save as binary segmentation only======================
@@ -350,7 +353,7 @@ def validating_seg_memb(validation_dataloader, model, gpu_device, savepath, embr
             logging.info('2-dimensional hole difference: '+str(error_))
             appedning_error_list.append(error_)
 
-        vnet_softmax_dice_score_loss = vnet_softmax_dice_score(pred_memb, gt_memb)
+        vnet_softmax_dice_score_loss = VNet_soft_dice_score_loss(pred_memb, gt_memb)
         vnet_dice_score_list.append(vnet_softmax_dice_score_loss * nucleus_number_cell)  # less is better
 
         # ==========================================================================

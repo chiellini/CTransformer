@@ -2,14 +2,15 @@
 import os
 import glob
 import random
-from tqdm import tqdm
+# from tqdm import tqdm
 import numpy as np
-import pandas as pd
-import multiprocessing as mp
+# import pandas as pd
+# import multiprocessing as mp
 from scipy import ndimage, stats
-import pickle
+# import pickle
 from skimage.morphology import h_maxima, binary_opening, ball
 from skimage.segmentation import watershed
+from skimage import measure
 from scipy.ndimage.morphology import binary_closing, distance_transform_edt
 # from skimage.measure import marching_cubes_lewiner, mesh_surface_area
 from scipy.spatial import Delaunay
@@ -46,8 +47,7 @@ def instance_segmentation_watershed(para):
         # print('binary membrane ->> instance segmentation is_nuc_labelled TRUE and mem_edt is not none')
 
         # print('reading seg membrane ', file_path, 'seg nucleus file', segNuc_file)
-
-        marker_volume = nib_load(segNuc_file)
+        marker_volume_1 = nib_load(segNuc_file)
         # nucleus_number_cell=len(np.unique(marker_volume))-1
         # print(np.unique(marker_volume))
         # marker_volume[memb_edt > 250] = 0  # delete died cells
@@ -56,15 +56,15 @@ def instance_segmentation_watershed(para):
         # marker_volume = ndimage.morphology.grey_dilation(marker_volume, structure=np.ones((7, 7, 7))) - 1
 
         nucleus_marker_footprint = ball(3 - int(int(tp) / 100))
-        marker_volume = ndimage.morphology.grey_dilation(marker_volume, footprint=nucleus_marker_footprint)
+        marker_volume_1 = ndimage.morphology.grey_dilation(marker_volume_1, footprint=nucleus_marker_footprint)
 
         # add background seeds
-        marker_volume[0:6, :, :] = 10000
-        marker_volume[:, 0:6, :] = 10000
-        marker_volume[:, :, 0:6] = 10000
-        marker_volume[-7:-1, :, ] = 10000
-        marker_volume[:, -7:-1, :] = 10000
-        marker_volume[:, :, -7:-1] = 10000
+        marker_volume_1[0:6, :, :] = 10000
+        marker_volume_1[:, 0:6, :] = 10000
+        marker_volume_1[:, :, 0:6] = 10000
+        marker_volume_1[-7:-1, :, ] = 10000
+        marker_volume_1[:, -7:-1, :] = 10000
+        marker_volume_1[:, :, -7:-1] = 10000
         # Combine sisters
 
         memb_edt = nib_load(segMemb_file_path)  # * egg_shell
@@ -98,7 +98,7 @@ def instance_segmentation_watershed(para):
         memb_edt[:, -9:-1, :] = 0
         memb_edt[:, :, -9:-1] = 0
 
-        watershed_seg = watershed(memb_edt, marker_volume.astype(np.uint16), watershed_line=True)
+        watershed_seg = watershed(memb_edt, marker_volume_1.astype(np.uint16), watershed_line=True)
         #  set background label as zero
         watershed_seg[watershed_seg == 10000] = 0
         # merged_seg = set_boundary_zero(merged_seg)
@@ -114,6 +114,174 @@ def instance_segmentation_watershed(para):
         saving_path = os.path.join(segCell_saving_path, embryo_name_tp + "_segCell.nii.gz")
         nib_save(watershed_seg.astype(np.uint16), saving_path)
         print('Finished: ', embryo_name_tp, 'segMemb ---> segCell !')
+
+    elif integrated_args.get('is_nuc_predicted', False):
+        pred_nuc_root=r'/home/cimda/INNERDisk1/ZELIN_MEMB_DATA'
+        predNuc_file_path = os.path.join(pred_nuc_root, "RunningDataset_StarDist3dNucSegPrompting", embryo_name+'Sd',embryo_name_tp + "_rawNuc_predNuc.nii.gz")
+        marker_volume_1 = nib_load(predNuc_file_path)
+        # add background seeds
+        marker_volume_1[0:6, :, :] = 10000
+        marker_volume_1[:, 0:6, :] = 10000
+        marker_volume_1[:, :, 0:6] = 10000
+        marker_volume_1[-7:-1, :, ] = 10000
+        marker_volume_1[:, -7:-1, :] = 10000
+        marker_volume_1[:, :, -7:-1] = 10000
+        # Combine sisters
+
+        memb_edt = nib_load(segMemb_file_path)
+        if len(np.unique(memb_edt)) == 2:
+            memb_edt = contour_distance(memb_edt, d_threshold=9)
+
+        # add background seeds
+        memb_edt[0:8, :, :] = 0
+        memb_edt[:, 0:8, :] = 0
+        memb_edt[:, :, 0:8] = 0
+        memb_edt[-9:-1, :, :] = 0
+        memb_edt[:, -9:-1, :] = 0
+        memb_edt[:, :, -9:-1] = 0
+
+        watershed_seg = watershed(memb_edt, marker_volume_1.astype(np.uint16), watershed_line=True)
+        #  set background label as zero
+        watershed_seg[watershed_seg == 10000] = 0
+        # merged_seg = set_boundary_zero(merged_seg)
+
+
+        # Save the segmented cells result!!!!!
+        saving_path = os.path.join(segCell_saving_path, embryo_name_tp + "_segCell.nii.gz")
+        nib_save(watershed_seg.astype(np.uint16), saving_path)
+        print('Finished with predicted Nuc: ', embryo_name_tp, 'segMemb ---> segCell !')
+
+    elif integrated_args.get('is_nuc_predicted_and_localmin', False):
+        pred_nuc_root=r'/home/cimda/INNERDisk1/ZELIN_MEMB_DATA'
+        predNuc_file_path = os.path.join(pred_nuc_root, "RunningDataset_StarDist3dNucSegPrompting", embryo_name+'Sd',embryo_name_tp + "_rawNuc_predNuc.nii.gz")
+        marker_volume_init = nib_load(predNuc_file_path).astype(np.int)
+
+        # extract the centroids of nuclei
+        marker_volume_1=np.zeros(marker_volume_init.shape)
+        props_nuclei=measure.regionprops(marker_volume_init)
+        for i_tmp in range(len(props_nuclei))[1:]:
+            centroids=props_nuclei[i_tmp].centroid
+            # print(int(centroids[0]),int(centroids[1]),int(centroids[2]))
+            marker_volume_1[int(centroids[0]),int(centroids[1]),int(centroids[2])]=1
+
+
+        # add background seeds
+        # marker_volume_1[0:6, :, :] = 10000
+        # marker_volume_1[:, 0:6, :] = 10000
+        # marker_volume_1[:, :, 0:6] = 10000
+        # marker_volume_1[-7:-1, :, ] = 10000
+        # marker_volume_1[:, -7:-1, :] = 10000
+        # marker_volume_1[:, :, -7:-1] = 10000
+        # Combine sisters
+
+        # ================================generating seeds===========================================
+        memb_edt = nib_load(segMemb_file_path)
+        if len(np.unique(memb_edt)) == 2:
+            memb_binary = contour_distance(memb_edt, d_threshold=9)
+        else:
+            threshold_tmp = 256 * 0.5
+
+            print('Input of post-processing NNNNNNOTTTTTTTT binary, and the half of max threshold is set as : ',
+                  threshold_tmp)
+            # threhod_tmp = 256 * (args.get('mem_edt_threshold', 15) - 2) / args.get('mem_edt_threshold', 15)
+            memb_binary = np.zeros(memb_edt.shape)
+            memb_binary[memb_edt > threshold_tmp] = 1
+        # ============================================================================================
+
+        # ====================generate automatically growing sedd===================================
+        cell_bin_image = (memb_binary == 0).astype(np.uint8)  # change it into cell based image (binary)
+        # ===========================================================
+        #               Construct weighted graphload ?
+        # ===========================================================
+        print('constructing weighted graph load for ', embryo_name_tp)
+        point_list, edge_list, edge_weight_list = construct_weighted_graph(cell_bin_image, additional_seeds=marker_volume_1, local_max_h=1)
+        # ===========================================================
+        #        CLuster points based on their connections
+        # ===========================================================
+        # delete all edges that come cross the membrane
+        print('clustering all edges and delete crossed memebran edges ', embryo_name_tp)
+        valid_edge_list = [edge_list[i] for i in range(len(edge_weight_list)) if edge_weight_list[i] < 10]
+        point_tomerge_list0 = []
+        for one_edge in valid_edge_list:
+            added_flag = 0
+            point1 = one_edge[0]
+            point2 = one_edge[1]
+            for i in range(len(point_tomerge_list0)):
+                if (point1 in point_tomerge_list0[i]) or (point2 in point_tomerge_list0[i]):
+                    point_tomerge_list0[i] = list(set().union([point1, point2], point_tomerge_list0[i]))
+                    added_flag = 1
+                    break
+            if not added_flag:
+                point_tomerge_list0.append([point1, point2])
+        # Combine all clusters that have shared vertexs
+        cluster_tem1 = point_tomerge_list0 * 1
+        cluster_tem2 = point_tomerge_list0 * 1
+        point_tomerge_list = []
+        merged_cluster = []
+        while len(cluster_tem1):
+            delete_index = []
+            cluster_in1 = cluster_tem1.pop()
+            if cluster_in1 in merged_cluster:
+                continue
+            cluster_final = set(cluster_in1)
+            for cluster_in2 in cluster_tem2:
+                tem_final = set(cluster_final).intersection(cluster_in2)
+                if len(tem_final):
+                    merged_cluster.append(cluster_in2)
+                    cluster_final = set().union(cluster_final, cluster_in2)
+            point_tomerge_list.append(list(cluster_final))
+        # ===========================================================
+        #               Seeded watershed segmentation
+        # ===========================================================
+        print('doing watershed segmentation ', embryo_name_tp)
+        marker_volume_tmp = np.zeros_like(cell_bin_image, dtype=np.uint8)
+        tem_point_list = list(np.transpose(np.array(point_list), [1, 0]))
+
+        # for item_tmp in tem_point_list:
+        #     print(item_tmp)
+
+        marker_volume_tmp[tem_point_list[0], tem_point_list[1], tem_point_list[2]] = 1
+        struc_el1 = np.ones((3, 3, 3), dtype=bool)
+        marker_volume2 = ndimage.morphology.binary_dilation(marker_volume_tmp, structure=struc_el1)
+        marker_volume2 = ndimage.label(marker_volume2)[0]
+
+        saving_path = os.path.join(segCell_saving_path, embryo_name_tp + "_commingledNuc.nii.gz")
+        nib_save(marker_volume2.astype(np.uint16), saving_path)
+        # ==========================================================================================
+
+        # add background seeds
+        # memb_edt[0:8, :, :] = 0
+        # memb_edt[:, 0:8, :] = 0
+        # memb_edt[:, :, 0:8] = 0
+        # memb_edt[-9:-1, :, :] = 0
+        # memb_edt[:, -9:-1, :] = 0
+        # memb_edt[:, :, -9:-1] = 0
+
+        watershed_seg = watershed(memb_edt, marker_volume2.astype(np.uint16), watershed_line=True)
+        #  set background label as zero
+        # watershed_seg[watershed_seg == 10000] = 0
+        # merged_seg = set_boundary_zero(merged_seg)
+
+        merged_seg = watershed_seg.copy()
+        for one_merged_points in point_tomerge_list:
+            first_point = point_list[one_merged_points[0]]
+            one_label = watershed_seg[first_point[0], first_point[1], first_point[2]]
+            for other_point in one_merged_points[1:]:
+                point_location = point_list[other_point]
+                new_label = watershed_seg[point_location[0], point_location[1], point_location[2]]
+                merged_seg[watershed_seg == new_label] = one_label
+            one_mask = merged_seg == one_label
+            one_mask_closed = ndimage.binary_closing(one_mask)
+            merged_seg[one_mask_closed != 0] = one_label
+        # Set background as 0
+        background_label = mode(merged_seg, axis=None)[0][0]
+        merged_seg[merged_seg == background_label] = 0
+        merged_seg = set_boundary_zero(merged_seg)
+
+        # Save the segmented cells result!!!!!
+        saving_path = os.path.join(segCell_saving_path, embryo_name_tp + "_segCell.nii.gz")
+        nib_save(merged_seg.astype(np.uint16), saving_path)
+        print('Finished with predicted Nuc: ', embryo_name_tp, 'segMemb ---> segCell !')
 
 
     elif not integrated_args.get('is_nuc_labelled', False) and integrated_args.get('mem_edt_threshold',
@@ -197,12 +365,13 @@ def instance_segmentation_watershed(para):
         marker_volume0[tem_point_list[0], tem_point_list[1], tem_point_list[2]] = 1
         struc_el1 = np.ones((3, 3, 3), dtype=bool)
         marker_volume1 = ndimage.morphology.binary_dilation(marker_volume0, structure=struc_el1)
-        marker_volume = ndimage.label(marker_volume1)[0]
+
+        marker_volume_1 = ndimage.label(marker_volume1)[0]
         # EDT on mmembrane-based image
         memb_edt = ndimage.morphology.distance_transform_edt(cell_bin_image > 0)
         memb_edt_reversed = memb_edt.max() - memb_edt
         # Implement watershed segmentation
-        watershed_seg = watershed(memb_edt_reversed, marker_volume.astype(np.uint16), watershed_line=True)
+        watershed_seg = watershed(memb_edt_reversed, marker_volume_1.astype(np.uint16), watershed_line=True)
         # ===========================================================
         #  Deal with over segmentation based on clutered local maximum
         # ===========================================================
@@ -239,7 +408,7 @@ def instance_segmentation_watershed(para):
 #       extra tools
 # ================================================================================
 #  construct local maximum graph
-def construct_weighted_graph(bin_image, local_max_h=2):
+def construct_weighted_graph(bin_image, additional_seeds=None,local_max_h=2):
     '''
     Construct edge weight graph from binary MembAndNuc.
     :param bin_image: cell binary MembAndNuc
@@ -255,6 +424,9 @@ def construct_weighted_graph(bin_image, local_max_h=2):
 
     # get local maximum mask
     local_maxima_mask = h_maxima(bin_cell_edt, local_max_h)
+    # commingled_mask_seed=local_maxima_mask.copy()
+    if additional_seeds is not None:
+        local_maxima_mask[additional_seeds!=0]=1
     [maxima_x, maxima_y, maxima_z] = np.nonzero(local_maxima_mask)
     #  find boundary points to force large weight
     x0 = np.where(maxima_x == 0)[0]
@@ -390,11 +562,11 @@ def set_boundary_zero(pre_seg):
     pre_seg[opened_mask == 0] = 0
     seg_shape = pre_seg.shape
     boundary_mask = np.zeros_like(pre_seg, dtype=np.uint8)
-    boundary_mask[0:2, :, :] = 1;
-    boundary_mask[:, 0:2, :] = 1;
+    boundary_mask[0:2, :, :] = 1
+    boundary_mask[:, 0:2, :] = 1
     boundary_mask[:, :, 0:2] = 1
-    boundary_mask[seg_shape[0] - 1:, :, :] = 1;
-    boundary_mask[:, seg_shape[1] - 1:, :] = 1;
+    boundary_mask[seg_shape[0] - 1:, :, :] = 1
+    boundary_mask[:, seg_shape[1] - 1:, :] = 1
     boundary_mask[:, :, seg_shape[2] - 1:] = 1
     boundary_labels = np.unique(pre_seg[boundary_mask != 0])
     for boundary_label in boundary_labels:

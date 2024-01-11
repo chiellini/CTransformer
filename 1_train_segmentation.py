@@ -35,13 +35,13 @@ this_parameters.add_argument('-cfg', '--cfg', default='TRAIN', required=True, ty
                              help='Your detailed configuration of the network')
 this_parameters.add_argument('-gpu', '--gpu', default=[0,1], type=str,
                              help='support one GPU & multiple GPUs.')
-# this_parameters.add_argument('-restore', '--restore', default='', type=str)
+this_parameters.add_argument('--logging_suffix',  default='validate',type=str, help="logging")
 this_parameters.add_argument('--show_image_freq', default=5, type=int, help="frequency of showing MembAndNuc")
 this_parameters.add_argument('--show_loss_freq', default=5, type=int, help="frequency of showing loss")
 
 ## parse arguments
 this_args = this_parameters.parse_args()
-integrated_args = parser_pack.ParserUse(this_args.cfg, log='train').add_args(this_args)
+integrated_args = parser_pack.ParserUse(this_args.cfg, log=this_args.logging_suffix).add_args(this_args)
 # integrated_args.gpu = list(integrated_args.gpu)
 
 path_cpkts = integrated_args.makedir()
@@ -173,7 +173,6 @@ def main():
         output_pred = this_network(raw_mem_nuc_transformed.to(device))
         # print(output_pred.shape,torch.unique(output_pred))
 
-        # todo: rewrite the criterion method so that the loss function can be applied on multiple channel and batch
         # print(output_pred.shape)
         if not torch.is_tensor(output_pred):
             output_preds=output_pred
@@ -184,11 +183,6 @@ def main():
             output_pred = output_pred[:, :1, :, :, :]
 
         if integrated_args.criterion is not None:
-            # vnet get 2 channel output, use the first channel!!!
-            # todo: it looks like the criterion use here is not that reasonable and strange, why not use torchmetrics to rewrite them
-            # todo: another problem, is it eclidean distance really useful? why regression if we just want to sematically segment the membrane as binary segmentation task?
-
-
             # print(torch.unique(output_pred,return_counts=True))
             loss = this_criterion(output_pred, labeled_mem_nuc_gt, **integrated_args.criterion_kwargs)
             weight_for_loss=(labeled_mem_nuc_gt!=0).sum()/(labeled_mem_nuc_gt==0).sum()

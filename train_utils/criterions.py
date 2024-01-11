@@ -155,24 +155,25 @@ def attention_dice_loss(output, target, mask, eps=1e-5, weight_type="square"):
 #  function used to calculate the prediction scaore
 #===================================================
 #   dice loss without softmax
-def dice_score(predict, target, eps=1e-8):
-    num = 2 * (predict * target).sum() + eps
-    den = predict.sum() + target.sum() + eps
-    return num / den
+def Dice_score(predict, target, eps=1e-8):
+    loss_upper_part = 2 * (predict * target).sum() + eps
+    loss_lower_part = predict.sum() + target.sum() + eps
+    return loss_upper_part / loss_lower_part
 
 #  dice score after softmax
 def softmax_dice_score(predict, target, eps=1e-8):
     pred = predict > 0
     targ = target > 0
-    return dice_score(pred, targ)
+    return Dice_score(pred, targ)
 
 #
-def vnet_softmax_dice_score(predict, target, eps=1e-8):
-    # todo: something strange
+def VNet_soft_dice_score_loss(predict, target, eps=1e-8):
+    # in VNet: soft Dice loss function [30] which is computed in a voxel-wise manner
     num = 2 * (predict * target).sum() + eps
+    # the probability of the voxels
     den = torch.pow(predict,2).sum() + torch.pow(target,2).sum() + eps
     # maximaze num / den
-    return 1/(num / den)
+    return 1-(num / den)
 
 # # binary softmax dice score
 # def binary_channel_vnet_softmax_dice_score(predict, target, eps=1e-8):
