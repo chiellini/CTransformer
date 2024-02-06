@@ -89,7 +89,9 @@ def egg_edge_enhancement_for_pesudo_data(pesudo_gt_raw_path, pesudo_gt_processed
         # seg_membs_paths = os.listdir(os.path.join(pesudo_gt_raw_path, embryo_name, 'SegMemb'))
 
         for _, seg_cell_filename in enumerate(seg_cells_filenames):
-            parameters_list.append([pesudo_gt_raw_path,pesudo_gt_processed_path,embryo_name,seg_cell_filename])
+            tp_this=int(os.path.basename(seg_cell_filename).split('_')[1])
+            if tp_this>150:
+                parameters_list.append([pesudo_gt_raw_path,pesudo_gt_processed_path,embryo_name,seg_cell_filename])
 
 
             # segment_membrane([embryo_name, file_name, embryo_mask])
@@ -138,10 +140,10 @@ def calculation_inner_outer_boundary(paras):
 
     binary_seg_memb[egg_edge] = 1
 
-    nib_save(binary_seg_memb, os.path.join(pesudo_gt_processed_path, 'SegMemb', '_'.join(
+    nib_save(binary_seg_memb, os.path.join(pesudo_gt_processed_path, 'EnhancedSegMemb', '_'.join(
         os.path.basename(seg_cell_file_name).split('.')[0].split('_')[:2]) + '_segMemb.nii.gz'))
 
 
 if __name__ == "__main__":
-    egg_edge_enhancement_for_pesudo_data(r'/home/cimda/INNERDisk1/ZELIN_MEMB_DATA/pesudo_gt_raw',
-                                         r'/home/cimda/INNERDisk1/ZELIN_MEMB_DATA/pesudo_gt_processed')
+    egg_edge_enhancement_for_pesudo_data(r'/home/cimda/INNERDisk1/ZELIN_MEMB_DATA/RunningDataset_pesudo_gt_raw',
+                                         r'/home/cimda/INNERDisk1/ZELIN_MEMB_DATA/RunningDataset_pesudo_gt_processed')

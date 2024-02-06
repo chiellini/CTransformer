@@ -9,7 +9,7 @@ import nibabel as nib
 
 from utils.data_io import nib_load
 # import user defined
-from .data_util_func import get_all_stack
+from .data_util_func import get_membrane_file_list
 from .transforms import Compose, RandCrop, RandomFlip, NumpyType, RandomRotation, Pad, Resize, ContourEDT, \
     RandomIntensityChange, CenterCrop
 from .augmentations import contour_distance, contour_distance_for_nuc_and_mem
@@ -36,7 +36,8 @@ class NiigzRunDataset(Dataset):
         :param suffix:
         :param max_times:
         """
-        self.paths_memb, self.paths_nuc = get_all_stack(root, embryo_names, suffix=suffix)
+        self.data_root=root
+        self.paths_memb= get_membrane_file_list(root, embryo_names, suffix=suffix)
         # print(self.paths)
         self.embryo_tp_names = [os.path.basename(path).split(".")[0] for path in self.paths_memb]
         self.is_input_nuc_channel = is_input_nuc_channel
@@ -48,8 +49,11 @@ class NiigzRunDataset(Dataset):
 
     def __getitem__(self, item):
         stack_name = self.embryo_tp_names[item]
+        embryo_name,tp_this=stack_name.split('_')[:2]
+        nuc_stack_path = os.path.join(self.data_root, embryo_name, 'RawNuc', '{}_{}_rawNuc.nii.gz'.format(embryo_name,tp_this))
+        print(stack_name,self.paths_memb[item],nuc_stack_path)
         raw_memb_nii_arr = nib.load(self.paths_memb[item]).get_fdata()
-        raw_nuc_nii_arr = nib.load(self.paths_nuc[item]).get_fdata()
+        raw_nuc_nii_arr = nib.load(nuc_stack_path).get_fdata()
 
         if self.is_input_nuc_channel:
             # todo: use different edt_threshold for raw mem, seg mem, and seg nuc?
@@ -249,6 +253,7 @@ class NiigzValidateDataset(Dataset):
             raw_shape = loaded_dict['raw_memb'].shape
             loaded_dict['raw_nuc'] = nib.load(
                 os.path.join(self.data_root, 'RawNuc', '{}_rawNuc.nii.gz'.format(embryo_name_tp))).get_fdata()
+            # loaded_dict['seg_memb']=loaded_dict['raw_nuc']
             loaded_dict['seg_memb'] = nib.load(
                 os.path.join(self.data_root, 'SegMemb', '{}_segMemb.nii.gz'.format(embryo_name_tp))).get_fdata()
 
@@ -478,7 +483,7 @@ class NiigzTrainDataset(Dataset):
 class NiigzSynthesizedTrainDataset(Dataset):
     def __init__(self,
                  manual_seg_memb_data_root=r'/home/cimda/zelinli/CellAtlas/DataSource/TrainingandEvaluation/training',
-                 pesudo_seg_memb_data_root="/home/cimda/INNERDisk1/ZELIN_MEMB_DATA/pesudo_gt_processed",
+                 pesudo_seg_memb_data_root="/home/cimda/INNERDisk1/ZELIN_MEMB_DATA/RunningDataset_pesudo_gt_processed",
                  raw_images_data_root=r'/home/cimda/zelinli/CellAtlas/DataSource/RunningDataset',
                  mem_edt_threshold=None,
                  is_input_nuc_channel=True,
@@ -499,7 +504,7 @@ class NiigzSynthesizedTrainDataset(Dataset):
         self.raw_images_data_root = raw_images_data_root
         self.pesudo_seg_memb_data_root = pesudo_seg_memb_data_root
         paths_manuals_seg_memb = glob.glob(os.path.join(manual_seg_memb_data_root, 'SegMemb', suffix))
-        paths_pesudo_seg_memb = glob.glob(os.path.join(pesudo_seg_memb_data_root, 'SegMemb', suffix))
+        paths_pesudo_seg_memb = glob.glob(os.path.join(pesudo_seg_memb_data_root, 'EnhancedSegMemb', suffix))
         self.paths_synthesized_seg_memb = paths_manuals_seg_memb + paths_pesudo_seg_memb
         # self.paths_nuc = glob.glob(os.path.join(root, 'RawNuc', suffix))
         self.manual_len = len(paths_manuals_seg_memb)
@@ -514,7 +519,7 @@ class NiigzSynthesizedTrainDataset(Dataset):
         if item < self.manual_len:
             gt_this_weight = 1
         else:
-            gt_this_weight=0.3
+            gt_this_weight=0.1
         embryo_name_tp = self.embryos_name_tp[item]
         # print('loading ', self.paths[item])
         loaded_dict = {}

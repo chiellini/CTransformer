@@ -86,10 +86,10 @@ def main():
         integrated_args.start_iter = check_point["iter"]
         this_network.load_state_dict(check_point["state_dict"])
         msg = ("Loaded trained model {}".format(integrated_args.trained_model, check_point["iter"]))
-        model_parameters_num = count_network_parameters(this_network)
-        print(this_network.parameters())
-        msg = msg + "\n" + str(integrated_args) + '\n The number of the parameters of this network ' + str(
-            model_parameters_num)
+        # model_parameters_num = count_network_parameters(this_network)
+        # print(this_network.parameters())
+        # msg = msg + "\n" + str(integrated_args) + '\n The number of the parameters of this network ' + str(
+        #     model_parameters_num)
         # logging.info(msg)
 
         # =============================================================

@@ -153,7 +153,9 @@ def running_seg_memb(running_dataloader, model, gpu_device, savepath, embryo_nam
         if not isinstance(raw_image_shape,tuple):
             raw_image_shape_normal=(raw_image_shape[0].item(),raw_image_shape[1].item(),raw_image_shape[2].item())
             raw_image_shape=raw_image_shape_normal
-        pred_memb_resized = resize(pred_memb_resized.astype(float), raw_image_shape, order=0,anti_aliasing=False)
+        pred_memb_resized = resize(pred_memb_resized.astype(np.float32), raw_image_shape, mode='constant',
+                                              cval=0, order=1,
+                                              anti_aliasing=True)
 
         #  binary prediction
         # =============for regression to save as binary segmentation only======================
@@ -171,7 +173,9 @@ def running_seg_memb(running_dataloader, model, gpu_device, savepath, embryo_nam
         save_path = os.path.join(savepath, embryo_name,'SegMemb',embryo_name + '_' + tp + "_segMemb.nii.gz")
         # print('saving ', save_path)
         # print(np.unique(pred_memb_resized))
-        nib_save((pred_memb_resized * 256).astype(np.uint8), save_path)
+        nib_save((pred_memb_resized * 256).astype(np.int16), save_path)
+
+        # nib_save((pred_memb_resized * 256).astype(np.uint8), save_path)
         # ===================================================================
 def testing_seg_memb(testing_dataloader, model, gpu_device, savepath, embryo_names):
     model.eval()

@@ -22,7 +22,7 @@ prediction_save_path: ./OutputData/
 test_transforms: # for testing
   Compose([
     Resize((256, 384, 224)),
-    NumpyType((np.float32, np.float32)),
+    NumpyType((np.float32, np.float32, np.float32, np.float32))
     ])
 
 # =================================

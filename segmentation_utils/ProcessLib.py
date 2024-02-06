@@ -179,7 +179,7 @@ def instance_segmentation_watershed(para):
         if len(np.unique(memb_edt)) == 2:
             memb_binary = contour_distance(memb_edt, d_threshold=9)
         else:
-            threshold_tmp = 256 * 0.5
+            threshold_tmp = 256 * 0.8
 
             print('Input of post-processing NNNNNNOTTTTTTTT binary, and the half of max threshold is set as : ',
                   threshold_tmp)
@@ -241,7 +241,7 @@ def instance_segmentation_watershed(para):
         #     print(item_tmp)
 
         marker_volume_tmp[tem_point_list[0], tem_point_list[1], tem_point_list[2]] = 1
-        struc_el1 = np.ones((3, 3, 3), dtype=bool)
+        struc_el1 = np.ones((6, 6, 6), dtype=bool)
         marker_volume2 = ndimage.morphology.binary_dilation(marker_volume_tmp, structure=struc_el1)
         marker_volume2 = ndimage.label(marker_volume2)[0]
 
@@ -257,7 +257,10 @@ def instance_segmentation_watershed(para):
         # memb_edt[:, -9:-1, :] = 0
         # memb_edt[:, :, -9:-1] = 0
 
-        watershed_seg = watershed(memb_edt, marker_volume2.astype(np.uint16), watershed_line=True)
+        memb_edt = ndimage.morphology.distance_transform_edt(cell_bin_image > 0)
+        memb_edt_reversed = memb_edt.max() - memb_edt
+        # Implement watershed segmentation
+        watershed_seg = watershed(memb_edt_reversed, marker_volume2.astype(np.uint16), watershed_line=True)
         #  set background label as zero
         # watershed_seg[watershed_seg == 10000] = 0
         # merged_seg = set_boundary_zero(merged_seg)
@@ -283,12 +286,6 @@ def instance_segmentation_watershed(para):
         nib_save(merged_seg.astype(np.uint16), saving_path)
         print('Finished with predicted Nuc: ', embryo_name_tp, 'segMemb ---> segCell !')
 
-
-    elif not integrated_args.get('is_nuc_labelled', False) and integrated_args.get('mem_edt_threshold',
-                                                                                   None) is not None:
-        print('binary membrane ->> instance segmentation is_nuc_labelled False and mem_edt_treshold is not None')
-
-        pass
     elif not integrated_args.get('is_nuc_labelled', False):
         # Using clustering and
         print('binary membrane ->> instance segmentation is_nuc_labelled False')
@@ -299,7 +296,7 @@ def instance_segmentation_watershed(para):
             if integrated_args.get('topology_constraint', False):
                 threshold_tmp = 0.5
             else:
-                threshold_tmp = 256 * 0.5
+                threshold_tmp = 256 * 0.8
 
             print('Input of post-processing NNNNNNOTTTTTTTT binary, and the half of max threshold is set as : ',
                   threshold_tmp)
@@ -309,8 +306,8 @@ def instance_segmentation_watershed(para):
         else:
             image_tmp = image0
         # enhance the whole embryo edge for skin cellsssss
-        embryo_egg_edge = embryo_egg_edge_generation(image_tmp)
-        image_tmp[embryo_egg_edge] = 1
+        # embryo_egg_edge = embryo_egg_edge_generation(image_tmp)
+        # image_tmp[embryo_egg_edge] = 1
 
         # adjust the direction
         cell_bin_image = np.transpose(image_tmp, [2, 1, 0])
@@ -388,7 +385,7 @@ def instance_segmentation_watershed(para):
             one_mask_closed = ndimage.binary_closing(one_mask)
             merged_seg[one_mask_closed != 0] = one_label
         # Set background as 0
-        background_label = mode(merged_seg, axis=None, keepdims=True)[0][0]
+        background_label = mode(merged_seg, axis=None)[0][0]
         merged_seg[merged_seg == background_label] = 0
         merged_seg = set_boundary_zero(merged_seg)
         # ===========================================================

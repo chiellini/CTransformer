@@ -21,7 +21,7 @@ dataset_name: NiigzSynthesizedTrainDataset
 seed: 1688
 batch_size: 2
 
-restore: ./ckpts/TUNETr_1_20231128/model_topoloss_6000_best_iTUNETr.pth
+restore: ./ckpts/iTUNETr_1_20231128/model_topoloss_6000_best_iTUNETr.pth
 num_epochs: 1000
 
 show_image_freq: 10
@@ -51,4 +51,4 @@ train_transforms: # for training
 
 # =================================================================
 is_input_nuc_channel: True
-mem_edt_threshold: 9
+mem_edt_threshold: 6
