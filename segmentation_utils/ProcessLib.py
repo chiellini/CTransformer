@@ -115,7 +115,7 @@ def instance_segmentation_watershed(para):
         nib_save(watershed_seg.astype(np.uint16), saving_path)
         print('Finished: ', embryo_name_tp, 'segMemb ---> segCell !')
 
-    elif integrated_args.get('is_nuc_predicted', False):
+    elif integrated_args.get('is_nuc_predicted', False) and int(tp)>30:
         pred_nuc_root=r'/home/cimda/INNERDisk1/ZELIN_MEMB_DATA'
         predNuc_file_path = os.path.join(pred_nuc_root, "RunningDataset_StarDist3dNucSegPrompting", embryo_name+'Sd',embryo_name_tp + "_rawNuc_predNuc.nii.gz")
         marker_volume_1 = nib_load(predNuc_file_path)
@@ -179,10 +179,9 @@ def instance_segmentation_watershed(para):
         if len(np.unique(memb_edt)) == 2:
             memb_binary = contour_distance(memb_edt, d_threshold=9)
         else:
-            threshold_tmp = 256 * 0.8
+            threshold_tmp = 256 * (0.7+int(tp)/2000)
 
-            print('Input of post-processing NNNNNNOTTTTTTTT binary, and the half of max threshold is set as : ',
-                  threshold_tmp)
+            print('Input of post-processing NNNNNNOTTTTTTTT binary, and the half of max threshold is set as : ',threshold_tmp)
             # threhod_tmp = 256 * (args.get('mem_edt_threshold', 15) - 2) / args.get('mem_edt_threshold', 15)
             memb_binary = np.zeros(memb_edt.shape)
             memb_binary[memb_edt > threshold_tmp] = 1
@@ -266,27 +265,14 @@ def instance_segmentation_watershed(para):
         # merged_seg = set_boundary_zero(merged_seg)
 
         merged_seg = watershed_seg.copy()
-        for one_merged_points in point_tomerge_list:
-            first_point = point_list[one_merged_points[0]]
-            one_label = watershed_seg[first_point[0], first_point[1], first_point[2]]
-            for other_point in one_merged_points[1:]:
-                point_location = point_list[other_point]
-                new_label = watershed_seg[point_location[0], point_location[1], point_location[2]]
-                merged_seg[watershed_seg == new_label] = one_label
-            one_mask = merged_seg == one_label
-            one_mask_closed = ndimage.binary_closing(one_mask)
-            merged_seg[one_mask_closed != 0] = one_label
-        # Set background as 0
-        background_label = mode(merged_seg, axis=None)[0][0]
-        merged_seg[merged_seg == background_label] = 0
-        merged_seg = set_boundary_zero(merged_seg)
+        # for one_merged_points in point_tomerge
 
         # Save the segmented cells result!!!!!
         saving_path = os.path.join(segCell_saving_path, embryo_name_tp + "_segCell.nii.gz")
         nib_save(merged_seg.astype(np.uint16), saving_path)
         print('Finished with predicted Nuc: ', embryo_name_tp, 'segMemb ---> segCell !')
 
-    elif not integrated_args.get('is_nuc_labelled', False):
+    else:
         # Using clustering and
         print('binary membrane ->> instance segmentation is_nuc_labelled False')
         image0 = nib_load(segMemb_file_path)

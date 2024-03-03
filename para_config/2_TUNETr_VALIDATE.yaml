@@ -16,7 +16,7 @@ is_input_nuc_channel: True
 #criterion_kwargs:
 #  weight_type: square
 seed: 1024
-validating_restore_path: ./ckpts/sTUNETr_1_20240103/
+validating_restore_path: ./ckpts/sTUNETr_1_20240203/
 
 get_memb: True
 get_cell: True
@@ -35,7 +35,7 @@ valid_transforms: # for validation
 
 # =============Necessary parameters for dataset and membrane2cell=========================
 is_nuc_labelled: False # set others as False if it is True
-is_nuc_predicted: False # use the nuc segmentation prediction
-is_nuc_predicted_and_localmin: True # use the nuc segmentation prediction
+is_nuc_predicted: True # use the nuc segmentation prediction
+is_nuc_predicted_and_localmin: False # use the nuc segmentation prediction
 
 mem_edt_threshold: 9 #

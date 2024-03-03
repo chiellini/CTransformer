@@ -219,9 +219,9 @@ def main():
                 cell_jaccard_list = []
                 cell_hd95_list = []
                 for [embryo_name_tp,err1,err2,err3] in seg_cell_error_list:
-                    # segNuc_file = os.path.join(integrated_args.valid_data_dir, "SegNuc", embryo_name_tp + "_segNuc.nii.gz")
-                    # nucleus_number_cell = len(np.unique(nib_load(segNuc_file))) - 1
-                    nucleus_number_cell=1 # for multiple label objects comparison, the weight is in the average
+                    segNuc_file = os.path.join(integrated_args.valid_data_dir, "SegNuc", embryo_name_tp + "_segNuc.nii.gz")
+                    nucleus_number_cell = len(np.unique(nib_load(segNuc_file))) - 1
+                    # nucleus_number_cell=1 # for multiple label objects comparison, the weight is in the average
                     cell_dice_list.append(err1 * nucleus_number_cell)
                     cell_jaccard_list.append(err2 * nucleus_number_cell)
                     cell_hd95_list.append(err3 * nucleus_number_cell)

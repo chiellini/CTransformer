@@ -1,0 +1,47 @@
+# =================================
+# Parameters for RUNNING
+# =================================
+workflow_step: 3_RUN
+
+net: UNet #  Network used for training.
+net_params: # network parameters - import
+  spatial_dims: 3
+  in_channels: 2
+  out_channels: 1
+  channels: (4, 8, 16, 32, 64,128,256)
+  strides: (2, 2, 2, 2,2,2)
+  norm: batch
+  num_res_units: 2
+
+is_input_nuc_channel: True
+
+running_embryo_names:  ['200113plc1p2']
+
+dataset_name: NiigzRunDataset
+trained_model: ./ckpts/3DUNet_1_20230904/model_epoch_4700_best.pth
+seed: 1024
+
+
+# Data parameters
+run_data_path: ./DataSource/RunningDataset
+output_data_path: /home/cimda/INNERDisk1/ZELIN_MEMB_DATA/RunningDataset
+#prediction_save_path: ./OutputData/
+run_transforms: # for testing
+  Compose([
+    Resize((256, 384, 128)),
+    NumpyType((np.float32, np.float32, np.float32, np.float32))
+    ])
+
+# =================================
+# Parameters for Cell Instance Segmentation
+# =================================
+#valid_data_dir: ./DataSource/TrainingandEvaluation/evaluation
+is_predict_memb: False
+is_segment_cell: True
+
+# nuc labelld and nuc segmented together
+is_nuc_labelled: False
+is_nuc_predicted: False
+is_nuc_predicted_and_localmin: False # use the nuc segmentation prediction
+
+mem_edt_threshold: 9

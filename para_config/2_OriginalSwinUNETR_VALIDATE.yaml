@@ -19,7 +19,7 @@ seed: 1024
 validating_restore_path: ./ckpts/OriginalSwinUNETR_1_20230913/
 
 get_memb: True
-get_cell: False
+get_cell: True
 is_connect_visdom: False
 
 # ====================validation during training=======================
@@ -34,5 +34,5 @@ valid_transforms: # for validation
 
 
 # =============Necessary parameters for dataset and membrane2cell=========================
-is_nuc_labelled: True
+is_nuc_labelled: False
 #mem_edt_threshold: 9 # 15 is from jf, I think it is good before 200-cell stage, maybe try 31 Euclidean distance transform

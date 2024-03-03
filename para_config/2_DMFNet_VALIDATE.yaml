@@ -32,5 +32,5 @@ valid_transforms: # for validation
 
 
 # =============Necessary parameters for dataset and membrane2cell=========================
-is_nuc_labelled: True
+is_nuc_labelled: False
 mem_edt_threshold: 9 # 15 is from jf, I think it is good before 200-cell stage, maybe try 31
