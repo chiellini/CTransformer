@@ -1,7 +1,7 @@
 # =================================
 # Parameters for RUNNING
 # =================================
-workflow_step: 2_VALIDATE
+workflow_step: 3_RUN
 
 net: DMFNet #  Network used for training.
 net_params: # network parameters - import
@@ -13,7 +13,7 @@ net_params: # network parameters - import
   out_class: 1
 is_input_nuc_channel: True
 
-running_embryo_names:  ['200109plc1p1']
+running_embryo_names:  ['170704plc1p1','200113plc1p2']
 
 dataset_name: NiigzRunDataset
 trained_model: ./ckpts/DMFNet_1_20230904/model_epoch_5000_best.pth

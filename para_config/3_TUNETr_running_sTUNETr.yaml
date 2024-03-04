@@ -10,15 +10,16 @@ net_params: # network parameters - import
   out_channels: 1
 is_input_nuc_channel: True
 
-running_embryo_names:  ['170704plc1p1','170614plc1p1',
-                       '190314plc1p3','181210plc1p3','181210plc1p1','181210plc1p2',
-                       '200309plc1p1','200309plc1p2', '200309plc1p3','200311plc1p1','200311plc1p3','200312plc1p2',
-                       '200314plc1p1','200314plc1p2','200314plc1p3', '200315plc1p2', '200315plc1p3','200316plc1p1',
-                       '200316plc1p2','200316plc1p3','191022plc1pop1ip1','191022plc1pop1ip2',
-
-                       '191108plc1p1','200109plc1p1','200113plc1p2','200113plc1p3','200322plc1p2','200323plc1p1',
-                       '200326plc1p3','200326plc1p4',
-                       '200122plc1lag1ip1','200122plc1lag1ip2','200117plc1pop1ip2','200117plc1pop1ip3']
+running_embryo_names:  ['170704plc1p1','200113plc1p2']
+#  ['170704plc1p1','170614plc1p1',
+#                       '190314plc1p3','181210plc1p3','181210plc1p1','181210plc1p2',
+#                       '200309plc1p1','200309plc1p2', '200309plc1p3','200311plc1p1','200311plc1p3','200312plc1p2',
+#                       '200314plc1p1','200314plc1p2','200314plc1p3', '200315plc1p2', '200315plc1p3','200316plc1p1',
+#                       '200316plc1p2','200316plc1p3','191022plc1pop1ip1','191022plc1pop1ip2',
+#
+#                       '191108plc1p1','200109plc1p1','200113plc1p2','200113plc1p3','200322plc1p2','200323plc1p1',
+#                       '200326plc1p3','200326plc1p4',
+#                       '200122plc1lag1ip1','200122plc1lag1ip2','200117plc1pop1ip2','200117plc1pop1ip3']
 
 dataset_name: NiigzRunDataset
 trained_model: ./ckpts/sTUNETr_1_20240203/model_epoch_1000_edt6_sTUNETr.pth

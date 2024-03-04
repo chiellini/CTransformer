@@ -39,7 +39,7 @@ def running_reassign_cellular_map(para):
     for cell_index in cells_list_this:
         this_cell_fate = cell2fate.get(label_name_dict[cell_index], 'Unspecified')
         if this_cell_fate == 'Death':
-            late_processing_cells += cell_index
+            late_processing_cells.append(cell_index)
         else:
             locations_cellular = np.where(annotated_nuc_arr == cell_index)
             # centre_len_tmp = len(locations_cellular[0]) // 2
@@ -68,6 +68,7 @@ def running_reassign_cellular_map(para):
                     nuc_dividing_reasonable=len(cell_lifecycle)//4
 
                     if int(tp_this_str) < cell_lifecycle[nuc_dividing_reasonable]:
+                        # print(assigned_cell_name,this_cell_name,parent_node_this)
                         new_cellular_arr[segmented_arr == segmented_arr_index] = int(parent_node_this.data.get_number())
                         mapping_cellular_dict[int(segmented_arr_index)] = int(cell_index)
                         dividing_cells.append(parent_node_this.tag)
@@ -156,7 +157,7 @@ def running_reassign_cellular_map(para):
 
 if __name__ == '__main__':
 
-    embryo_names = ['200113plc1p2','170704plc1p1']
+    embryo_names = ['170704plc1p1','200113plc1p2']
     # ['170704plc1p1', '170614plc1p1',
     #             '190314plc1p3', '181210plc1p3', '181210plc1p1', '181210plc1p2',
     #             '200309plc1p1', '200309plc1p2', '200309plc1p3', '200311plc1p1', '200311plc1p3', '200312plc1p2',
@@ -166,12 +167,12 @@ if __name__ == '__main__':
     #             '191108plc1p1', '200109plc1p1', '200113plc1p2', '200113plc1p3', '200322plc1p2', '200323plc1p1',
     #             '200326plc1p3', '200326plc1p4',
     #             '200122plc1lag1ip1', '200122plc1lag1ip2', '200117plc1pop1ip2', '200117plc1pop1ip3']
-    segmented_root_path = r'/home/cimda/INNERDisk1/ZELIN_MEMB_DATA/CTransformer_RunningDataset'
+    segmented_root_path = r'/home/cimda/INNERDisk1/ZELIN_MEMB_DATA/RunningDataset'
     annotated_root_path = r'/home/cimda/INNERDisk1/ZELIN_MEMB_DATA/CMap CSahepr 34 packed membrane nucleus'
     name_dictionary_path = r'/home/cimda/INNERDisk1/ZELIN_MEMB_DATA/CMap CSahepr 34 packed membrane nucleus/name_dictionary_TUNETr.csv'
     cell_fate_dictionary = r'/home/cimda/INNERDisk1/ZELIN_MEMB_DATA/CMap CSahepr 34 packed membrane nucleus/CellFate.xls'
 
-    output_saving_path = r'/home/cimda/INNERDisk1/ZELIN_MEMB_DATA/CTransformer_cellular_map'
+    output_saving_path = r'/home/cimda/INNERDisk1/ZELIN_MEMB_DATA/CShaperPP_cellular_map'
 
     # reading cell fate, first arrange other cells then apoptotic cells
     # =========================
@@ -189,7 +190,7 @@ if __name__ == '__main__':
 
     for embryo_name in embryo_names:
         segmented_cell_paths = sorted(glob(os.path.join(segmented_root_path, embryo_name, 'SegCell', '*.nii.gz')),
-                                      reverse=False)
+                                      reverse=True)
 
         max_time = len(segmented_cell_paths)
         ace_file = os.path.join(annotated_root_path,embryo_name,"CD" + embryo_name + ".csv")  # pixel x y z
@@ -208,11 +209,13 @@ if __name__ == '__main__':
             parameters.append([segmented_cell_file,cell_tree_embryo])
 
             # segment_membrane([embryo_name, file_name, embryo_mask])
-        mp_cpu_num = min(len(parameters), mp.cpu_count() // 10)
+        mp_cpu_num = min(len(parameters), mp.cpu_count() // 2)
+        # mp_cpu_num = min(len(parameters), 1)
+
         print('all cpu process is ', mp.cpu_count(), 'we created ', mp_cpu_num)
         mpPool = mp.Pool(mp_cpu_num)
         for _ in tqdm(mpPool.imap_unordered(running_reassign_cellular_map, parameters), total=len(parameters),
-                      desc="{} membrane --> cell, all cpu process is {}, we created {}".format('validating embryo',
+                      desc="{} membrane --> cell, all cpu process is {}, we created {}".format('assign cell label embryo',
                                                                                                str(mp.cpu_count()),
                                                                                                str(mp_cpu_num))):
             pass

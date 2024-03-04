@@ -24,36 +24,62 @@ def construct_celltree(nucleus_file_path, max_time, name_dict_path):
     :param max_time: the maximum time point to be considered
     :return cell_tree: cell tree structure where each time corresponds to one cell (with specific name)
     '''
-
-    ##  Construct cell
-    #  Add unregulized naming
-    cell_tree = Tree()
-    cell_tree.create_node('P0', 'P0')
-    cell_tree.create_node('AB', 'AB', parent='P0')
-    cell_tree.create_node('P1', 'P1', parent='P0')
-    cell_tree.create_node('EMS', 'EMS', parent='P1')
-    cell_tree.create_node('P2', 'P2', parent='P1')
-    cell_tree.create_node('P3', 'P3', parent='P2')
-    cell_tree.create_node('C', 'C', parent='P2')
-    cell_tree.create_node('P4', 'P4', parent='P3')
-    cell_tree.create_node('D', 'D', parent='P3')
-    cell_tree.create_node('Z2', 'Z2', parent='P4')
-    cell_tree.create_node('Z3', 'Z3', parent='P4')
-
-    # EMS
-    cell_tree.create_node('E', 'E', parent='EMS')
-    cell_tree.create_node('MS', 'MS', parent='EMS')
-
-    # Read the name excel and construct the tree with complete segCell
-    df_time = read_cd_file(nucleus_file_path)
-
-    # read and combine all names from different acetrees
     ## Get cell number
 
     # pd_number = pd.read_csv(name_dict_path, names=["name", "label"])
     label_name_dict = pd.read_csv(name_dict_path, index_col=0).to_dict()['0']
     name_label_dict = {value: key for key, value in label_name_dict.items()}
     # name_label_dict = pd.Series(pd_number.label.values, index=pd_number.name).to_dict()
+
+    ##  Construct cell
+    #  Add unregulized naming
+    cell_tree = Tree()
+    # cell_node_this = cell_node()
+    # cell_node_this.set_number(name_label_dict['P0'])
+    cell_tree.create_node('P0', 'P0')
+    cell_node_this = cell_node()
+    cell_node_this.set_number(name_label_dict['AB'])
+    cell_tree.create_node('AB', 'AB', parent='P0',data=cell_node_this)
+    cell_node_this = cell_node()
+    cell_node_this.set_number(name_label_dict['P1'])
+    cell_tree.create_node('P1', 'P1', parent='P0',data=cell_node_this)
+    cell_node_this = cell_node()
+    cell_node_this.set_number(name_label_dict['EMS'])
+    cell_tree.create_node('EMS', 'EMS', parent='P1',data=cell_node_this)
+    cell_node_this = cell_node()
+    cell_node_this.set_number(name_label_dict['P2'])
+    cell_tree.create_node('P2', 'P2', parent='P1',data=cell_node_this)
+    cell_node_this = cell_node()
+    cell_node_this.set_number(name_label_dict['P3'])
+    cell_tree.create_node('P3', 'P3', parent='P2',data=cell_node_this)
+    cell_node_this = cell_node()
+    cell_node_this.set_number(name_label_dict['C'])
+    cell_tree.create_node('C', 'C', parent='P2',data=cell_node_this)
+    cell_node_this = cell_node()
+    cell_node_this.set_number(name_label_dict['P4'])
+    cell_tree.create_node('P4', 'P4', parent='P3',data=cell_node_this)
+    cell_node_this = cell_node()
+    cell_node_this.set_number(name_label_dict['D'])
+    cell_tree.create_node('D', 'D', parent='P3',data=cell_node_this)
+    cell_node_this = cell_node()
+    cell_node_this.set_number(name_label_dict['Z2'])
+    cell_tree.create_node('Z2', 'Z2', parent='P4',data=cell_node_this)
+    cell_node_this = cell_node()
+    cell_node_this.set_number(name_label_dict['Z3'])
+    cell_tree.create_node('Z3', 'Z3', parent='P4',data=cell_node_this)
+
+    # EMS
+    cell_node_this = cell_node()
+    cell_node_this.set_number(name_label_dict['E'])
+    cell_tree.create_node('E', 'E', parent='EMS',data=cell_node_this)
+    cell_node_this = cell_node()
+    cell_node_this.set_number(name_label_dict['MS'])
+    cell_tree.create_node('MS', 'MS', parent='EMS',data=cell_node_this)
+
+    # Read the name excel and construct the tree with complete segCell
+    df_time = read_cd_file(nucleus_file_path)
+
+    # read and combine all names from different acetrees
 
     # =====================================
     # dynamic update the name dictionary

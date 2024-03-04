@@ -115,7 +115,7 @@ def instance_segmentation_watershed(para):
         nib_save(watershed_seg.astype(np.uint16), saving_path)
         print('Finished: ', embryo_name_tp, 'segMemb ---> segCell !')
 
-    elif integrated_args.get('is_nuc_predicted', False) and int(tp)>30:
+    elif integrated_args.get('is_nuc_predicted', False) and int(tp)>80:
         pred_nuc_root=r'/home/cimda/INNERDisk1/ZELIN_MEMB_DATA'
         predNuc_file_path = os.path.join(pred_nuc_root, "RunningDataset_StarDist3dNucSegPrompting", embryo_name+'Sd',embryo_name_tp + "_rawNuc_predNuc.nii.gz")
         marker_volume_1 = nib_load(predNuc_file_path)
