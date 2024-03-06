@@ -17,7 +17,12 @@ from utils.data_io import nib_load, nib_save, check_folder
 
 def running_reassign_cellular_map(para):
     segCellniigzpath = para[0]
-    cell_tree_embryo=para[1]
+    cell_tree_embryo = para[1]
+    annotated_root_path = para[2]
+    embryo_name = para[3]
+    cell2fate = para[4]
+    label_name_dict = para[5]
+    output_saving_path = para[6]
 
 
     tp_this_str = os.path.basename(segCellniigzpath).split('_')[1]
@@ -56,7 +61,7 @@ def running_reassign_cellular_map(para):
                 this_cell_name=label_name_dict[cell_index]
 
                 IS_ZERO_BACK=False
-                if assigned_cell_name=='ZERO':
+                if assigned_cell_name=='ZERO' or segmented_arr_index == 0:
                     IS_ZERO_BACK=True
 
                 if not IS_ZERO_BACK:
@@ -121,14 +126,15 @@ def running_reassign_cellular_map(para):
 
         segmented_arr_index = segmented_arr[x_tmp, y_tmp, z_tmp]
 
-        if segmented_arr_index in mapping_cellular_dict.keys():
+        if segmented_arr_index in mapping_cellular_dict.keys() or segmented_arr_index==0:
+            # if segmented_arr_index!=0:
             nuc_binary_tmp_eroded = skimage.morphology.binary_erosion(nuc_binary_tmp)
 
             new_cellular_arr[nuc_binary_tmp_eroded] = cell_index
             lossing_cells.append((label_name_dict[cell_index], cell2fate[label_name_dict[cell_index]]))
         else:
-            new_cellular_arr[segmented_arr == segmented_arr_index] = cell_index
             mapping_cellular_dict[segmented_arr_index] = cell_index
+
     nib_save(new_cellular_arr, os.path.join(output_saving_path, embryo_name, os.path.basename(segCellniigzpath)))
 
     dict_saving_path = os.path.join(output_saving_path, 'middle_materials', embryo_name, 'mapping',
@@ -167,12 +173,12 @@ if __name__ == '__main__':
     #             '191108plc1p1', '200109plc1p1', '200113plc1p2', '200113plc1p3', '200322plc1p2', '200323plc1p1',
     #             '200326plc1p3', '200326plc1p4',
     #             '200122plc1lag1ip1', '200122plc1lag1ip2', '200117plc1pop1ip2', '200117plc1pop1ip3']
-    segmented_root_path = r'/home/cimda/INNERDisk1/ZELIN_MEMB_DATA/RunningDataset'
+    segmented_root_path = r'/home/cimda/INNERDisk1/ZELIN_MEMB_DATA/111RunningDataset'
     annotated_root_path = r'/home/cimda/INNERDisk1/ZELIN_MEMB_DATA/CMap CSahepr 34 packed membrane nucleus'
     name_dictionary_path = r'/home/cimda/INNERDisk1/ZELIN_MEMB_DATA/CMap CSahepr 34 packed membrane nucleus/name_dictionary_TUNETr.csv'
     cell_fate_dictionary = r'/home/cimda/INNERDisk1/ZELIN_MEMB_DATA/CMap CSahepr 34 packed membrane nucleus/CellFate.xls'
 
-    output_saving_path = r'/home/cimda/INNERDisk1/ZELIN_MEMB_DATA/CShaperPP_cellular_map'
+    output_saving_path = r'/home/cimda/INNERDisk1/ZELIN_MEMB_DATA/CTransformer_cellular_map'
 
     # reading cell fate, first arrange other cells then apoptotic cells
     # =========================
@@ -206,10 +212,10 @@ if __name__ == '__main__':
         parameters = []
         for segmented_cell_file in segmented_cell_paths:
             # parameters.append([embryo_name, file_name, embryo_average_mask, args.is_nuc_labelled,args.get('mem_edt_threshold', None),args.predict_data_path])
-            parameters.append([segmented_cell_file,cell_tree_embryo])
+            parameters.append([segmented_cell_file,cell_tree_embryo,annotated_root_path,embryo_name,cell2fate,label_name_dict,output_saving_path])
 
             # segment_membrane([embryo_name, file_name, embryo_mask])
-        mp_cpu_num = min(len(parameters), mp.cpu_count() // 2)
+        mp_cpu_num = min(len(parameters), max(mp.cpu_count() // 2,mp.cpu_count()-10))
         # mp_cpu_num = min(len(parameters), 1)
 
         print('all cpu process is ', mp.cpu_count(), 'we created ', mp_cpu_num)
