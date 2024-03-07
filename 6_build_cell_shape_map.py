@@ -10,6 +10,7 @@ from tqdm import tqdm
 from glob import glob
 
 from lineage_utils.lineage_tree import construct_celltree
+from segmentation_utils.ProcessLib import combine_division_mp
 from utils.data_io import nib_load, nib_save, check_folder
 
 
@@ -180,6 +181,7 @@ if __name__ == '__main__':
 
     output_saving_path = r'/home/cimda/INNERDisk1/ZELIN_MEMB_DATA/CTransformer_cellular_map'
 
+    # =============================re assign the cell identity by name dictionary=======================
     # reading cell fate, first arrange other cells then apoptotic cells
     # =========================
     # read cell fate
@@ -190,7 +192,7 @@ if __name__ == '__main__':
     cell2fate = dict(zip(cell_fate.Cell, cell_fate.Fate))
 
     label_name_dict = pd.read_csv(name_dictionary_path, index_col=0).to_dict()['0']
-    # name_label_dict = {value: key for key, value in label_name_dict.items()}
+    name_label_dict = {value: key for key, value in label_name_dict.items()}
 
     # mapping_dict = {}
 
@@ -202,26 +204,45 @@ if __name__ == '__main__':
         ace_file = os.path.join(annotated_root_path,embryo_name,"CD" + embryo_name + ".csv")  # pixel x y z
         cell_tree_embryo = construct_celltree(ace_file, max_time,name_dictionary_path)
 
-        # file_names = glob(
-        #     os.path.join(integrated_args.output_data_path, sub_embryo_folder, 'SegMemb', '*segMemb.nii.gz'))
-        # saving_segCell_path = os.path.join(integrated_args.output_data_path, sub_embryo_folder, 'SegCell')
-        # file_names=file_names+file_names_this
+        # # ====================assign the nucleus label to every cell=============================
+        # parameters = []
+        # for segmented_cell_file in segmented_cell_paths:
+        #     parameters.append([segmented_cell_file,cell_tree_embryo,annotated_root_path,embryo_name,cell2fate,label_name_dict,output_saving_path])
+        #
+        #     # segment_membrane([embryo_name, file_name, embryo_mask])
+        # mp_cpu_num = min(len(parameters), max(mp.cpu_count() // 2,mp.cpu_count()-10))
+        # # mp_cpu_num = min(len(parameters), 1)
+        #
+        # print('all cpu process is ', mp.cpu_count(), 'we created ', mp_cpu_num)
+        # mpPool = mp.Pool(mp_cpu_num)
+        # for _ in tqdm(mpPool.imap_unordered(running_reassign_cellular_map, parameters), total=len(parameters),
+        #               desc="{} membrane --> cell, all cpu process is {}, we created {}".format('assign cell label embryo',
+        #                                                                                        str(mp.cpu_count()),
+        #                                                                                        str(mp_cpu_num))):
+        #     pass
+        # # =======================================================================================================
 
-        # ========================================================================
-        # embryo_egg_edge = None
-        parameters = []
+        # ========================================combine dividing cells=========================================
+        segmented_cell_paths = sorted(glob(os.path.join(output_saving_path, embryo_name, '*.nii.gz')),
+                                      reverse=True)
+        parameters_dividing = []
         for segmented_cell_file in segmented_cell_paths:
-            # parameters.append([embryo_name, file_name, embryo_average_mask, args.is_nuc_labelled,args.get('mem_edt_threshold', None),args.predict_data_path])
-            parameters.append([segmented_cell_file,cell_tree_embryo,annotated_root_path,embryo_name,cell2fate,label_name_dict,output_saving_path])
+            embryo_name,tp_this = os.path.basename(segmented_cell_file).split('_')[:2]
+            pred_memb_path = os.path.join(segmented_root_path, embryo_name, 'SegMemb',f'{embryo_name}_{tp_this}_segMemb.nii.gz')
+            annotated_file_path=os.path.join(annotated_root_path,embryo_name,'AnnotatedNuc',f'{embryo_name}_{tp_this}_annotatedNuc.nii.gz')
+            parameters_dividing.append(
+                [segmented_cell_file, pred_memb_path, annotated_file_path, cell_tree_embryo, name_label_dict, label_name_dict])
 
             # segment_membrane([embryo_name, file_name, embryo_mask])
-        mp_cpu_num = min(len(parameters), max(mp.cpu_count() // 2,mp.cpu_count()-10))
-        # mp_cpu_num = min(len(parameters), 1)
+        # mp_cpu_num = min(len(parameters_dividing), mp.cpu_count() // 2)
+        mp_cpu_num = min(len(parameters_dividing), 1)
 
         print('all cpu process is ', mp.cpu_count(), 'we created ', mp_cpu_num)
         mpPool = mp.Pool(mp_cpu_num)
-        for _ in tqdm(mpPool.imap_unordered(running_reassign_cellular_map, parameters), total=len(parameters),
-                      desc="{} membrane --> cell, all cpu process is {}, we created {}".format('assign cell label embryo',
-                                                                                               str(mp.cpu_count()),
-                                                                                               str(mp_cpu_num))):
+        for _ in tqdm(mpPool.imap_unordered(combine_division_mp, parameters_dividing), total=len(parameters_dividing),
+                      desc="{} cell --> dividing cells, all cpu process is {}, we created {}".format(
+                          'assign cell label embryo',
+                          str(mp.cpu_count()),
+                          str(mp_cpu_num))):
             pass
+        # =======================================================================================================
