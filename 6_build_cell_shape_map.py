@@ -4,22 +4,86 @@ import numpy as np
 import pandas as pd
 # from skimage.morphology import ball
 from scipy import ndimage
+from scipy.ndimage.morphology import binary_closing
 import multiprocessing as mp
 from tqdm import tqdm
 
 from glob import glob
 
 from lineage_utils.lineage_tree import construct_celltree
-from segmentation_utils.ProcessLib import combine_division_mp
+from segmentation_utils.ProcessLib import line_weight_integral
 from utils.data_io import nib_load, nib_save, check_folder
 
 
 
+def combine_division_mp(para):
+
+    segmented_cell_file_path = para[0]
+    predicted_memb_file_path=para[1]
+    annotated_nuc_file_path=para[2]
+    cell_tree = para[3]
+
+    # overwrite = para[5]
+    name_label_dict = para[4]
+    label_name_dict = para[5]
+
+    this_tp = os.path.basename(predicted_memb_file_path).split('_')[1]
+
+    pred_memb_map = nib_load(predicted_memb_file_path)
+    seg_bin = (pred_memb_map > 0.93 * pred_memb_map.max()).astype(np.float)
+
+    annotated_nuc = nib_load(annotated_nuc_file_path)
+    nucleus_marker_footprint = skimage.morphology.ball(7 - int(int(this_tp) / 100))
+    annotated_nuc = ndimage.grey_erosion(annotated_nuc, footprint=nucleus_marker_footprint)
+    seg_cell = nib_load(segmented_cell_file_path)
+
+    labels = np.unique(annotated_nuc)[1:].tolist()
+    # labels.pop(0)
+    processed_labels = []
+    output_seg_cell = seg_cell.copy()
+    cell_labels = np.unique(seg_cell).tolist()
+
+    for one_label in labels:
+        one_times = cell_tree[label_name_dict[one_label]].data.get_time()
+        if any(time < int(this_tp) for time in one_times):  # if previous division exist
+            continue
+        if (one_label in processed_labels):
+            continue
+        parent_label = cell_tree.parent(label_name_dict[one_label])
+        if parent_label is None:
+            continue
+        another_label = [name_label_dict[a.tag] for a in cell_tree.children(parent_label.tag)]
+        another_label.remove(one_label)
+        another_label = another_label[0]
+
+        if (one_label not in cell_labels) or (another_label not in cell_labels):
+            continue
+
+        x0 = np.stack(np.where(annotated_nuc == one_label)).squeeze().tolist()
+        x1 = np.stack(np.where(annotated_nuc == another_label)).squeeze().tolist()
+        edge_weight = line_weight_integral(x0=x0, x1=x1, weight_volume=seg_bin)
+        if edge_weight == 0:
+            mask = np.logical_or(seg_cell == one_label, seg_cell == another_label)
+            mask = binary_closing(mask, structure=np.ones((3, 3, 3)))
+            output_seg_cell[mask] = name_label_dict[parent_label.tag]
+            one_times.remove(int(this_tp))
+            another_times = cell_tree[label_name_dict[another_label]].data.get_time()
+            another_times.remove(int(this_tp))
+            cell_tree[label_name_dict[one_label]].data.set_time(one_times)
+            cell_tree[label_name_dict[another_label]].data.set_time(another_times)
+        processed_labels += [one_label, another_label]
+    #
+    # if not overwrite:
+    #     seg_save_file = os.path.join("./output", embryo, "SegCellTimeCombined",
+    #                                  embryo + "_" + str(t).zfill(3) + "_segCell.nii.gz")
+    # else:
+    seg_save_file = segmented_cell_file_path
+    nib_save(output_seg_cell, seg_save_file)
 
 def running_reassign_cellular_map(para):
     segCellniigzpath = para[0]
     cell_tree_embryo = para[1]
-    annotated_root_path = para[2]
+    annotated_niigz_path = para[2]
     embryo_name = para[3]
     cell2fate = para[4]
     label_name_dict = para[5]
@@ -28,8 +92,7 @@ def running_reassign_cellular_map(para):
 
     tp_this_str = os.path.basename(segCellniigzpath).split('_')[1]
     segmented_arr = nib_load(segCellniigzpath).astype(int)
-    annotated_niigz_path = os.path.join(annotated_root_path, embryo_name, 'AnnotatedNuc',
-                                        f'{embryo_name}_{tp_this_str}_annotatedNuc.nii.gz')
+
     annotated_nuc_arr = nib_load(annotated_niigz_path).astype(int)
     nucleus_marker_footprint = skimage.morphology.ball(7 - int(int(tp_this_str) / 100))
     annotated_nuc_arr = ndimage.grey_erosion(annotated_nuc_arr, footprint=nucleus_marker_footprint)
@@ -204,23 +267,26 @@ if __name__ == '__main__':
         ace_file = os.path.join(annotated_root_path,embryo_name,"CD" + embryo_name + ".csv")  # pixel x y z
         cell_tree_embryo = construct_celltree(ace_file, max_time,name_dictionary_path)
 
-        # # ====================assign the nucleus label to every cell=============================
-        # parameters = []
-        # for segmented_cell_file in segmented_cell_paths:
-        #     parameters.append([segmented_cell_file,cell_tree_embryo,annotated_root_path,embryo_name,cell2fate,label_name_dict,output_saving_path])
-        #
-        #     # segment_membrane([embryo_name, file_name, embryo_mask])
-        # mp_cpu_num = min(len(parameters), max(mp.cpu_count() // 2,mp.cpu_count()-10))
-        # # mp_cpu_num = min(len(parameters), 1)
-        #
-        # print('all cpu process is ', mp.cpu_count(), 'we created ', mp_cpu_num)
-        # mpPool = mp.Pool(mp_cpu_num)
-        # for _ in tqdm(mpPool.imap_unordered(running_reassign_cellular_map, parameters), total=len(parameters),
-        #               desc="{} membrane --> cell, all cpu process is {}, we created {}".format('assign cell label embryo',
-        #                                                                                        str(mp.cpu_count()),
-        #                                                                                        str(mp_cpu_num))):
-        #     pass
-        # # =======================================================================================================
+        # ====================assign the nucleus label to every cell=============================
+        parameters = []
+        for segmented_cell_file in segmented_cell_paths:
+            embryo_name, tp_this = os.path.basename(segmented_cell_file).split('_')[:2]
+            annotated_niigz_path = os.path.join(annotated_root_path, embryo_name, 'AnnotatedNuc',
+                                                f'{embryo_name}_{tp_this}_annotatedNuc.nii.gz')
+            parameters.append([segmented_cell_file,cell_tree_embryo,annotated_niigz_path,embryo_name,cell2fate,label_name_dict,output_saving_path])
+
+            # segment_membrane([embryo_name, file_name, embryo_mask])
+        mp_cpu_num = min(len(parameters), max(mp.cpu_count() // 2,mp.cpu_count()-10))
+        # mp_cpu_num = min(len(parameters), 1)
+
+        print('all cpu process is ', mp.cpu_count(), 'we created ', mp_cpu_num)
+        mpPool = mp.Pool(mp_cpu_num)
+        for _ in tqdm(mpPool.imap_unordered(running_reassign_cellular_map, parameters), total=len(parameters),
+                      desc="{} membrane --> cell, all cpu process is {}, we created {}".format('assign cell label embryo',
+                                                                                               str(mp.cpu_count()),
+                                                                                               str(mp_cpu_num))):
+            pass
+        # =======================================================================================================
 
         # ========================================combine dividing cells=========================================
         segmented_cell_paths = sorted(glob(os.path.join(output_saving_path, embryo_name, '*.nii.gz')),

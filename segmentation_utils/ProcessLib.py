@@ -809,69 +809,6 @@ def otsu3d(gray):
 #         # for _ in tqdm(mpPool.imap_unordered(combine_division_mp, parameters), total=len(parameters), desc=embryo):
 #     pass
 
-def combine_division_mp(para):
-
-    segmented_cell_file_path = para[0]
-    predicted_memb_file_path=para[1]
-    annotated_nuc_file_path=para[2]
-    cell_tree = para[3]
-
-    # overwrite = para[5]
-    name_label_dict = para[4]
-    label_name_dict = para[5]
-
-    this_tp = os.path.basename(predicted_memb_file_path).split('_')[1]
-
-    pred_memb_map = nib_load(predicted_memb_file_path)
-    seg_bin = (pred_memb_map > 0.93 * pred_memb_map.max()).astype(np.float)
-
-    annotated_nuc = nib_load(annotated_nuc_file_path)
-    nucleus_marker_footprint = skimage.morphology.ball(7 - int(int(this_tp) / 100))
-    annotated_nuc = ndimage.grey_erosion(annotated_nuc, footprint=nucleus_marker_footprint)
-    seg_cell = nib_load(segmented_cell_file_path)
-
-    labels = np.unique(annotated_nuc)[1:].tolist()
-    # labels.pop(0)
-    processed_labels = []
-    output_seg_cell = seg_cell.copy()
-    cell_labels = np.unique(seg_cell).tolist()
-
-    for one_label in labels:
-        one_times = cell_tree[label_name_dict[one_label]].data.get_time()
-        if any(time < int(this_tp) for time in one_times):  # if previous division exist
-            continue
-        if (one_label in processed_labels):
-            continue
-        parent_label = cell_tree.parent(label_name_dict[one_label])
-        if parent_label is None:
-            continue
-        another_label = [name_label_dict[a.tag] for a in cell_tree.children(parent_label.tag)]
-        another_label.remove(one_label)
-        another_label = another_label[0]
-
-        if (one_label not in cell_labels) or (another_label not in cell_labels):
-            continue
-
-        x0 = np.stack(np.where(annotated_nuc == one_label)).squeeze().tolist()
-        x1 = np.stack(np.where(annotated_nuc == another_label)).squeeze().tolist()
-        edge_weight = line_weight_integral(x0=x0, x1=x1, weight_volume=seg_bin)
-        if edge_weight == 0:
-            mask = np.logical_or(seg_cell == one_label, seg_cell == another_label)
-            mask = binary_closing(mask, structure=np.ones((3, 3, 3)))
-            output_seg_cell[mask] = name_label_dict[parent_label.tag]
-            one_times.remove(int(this_tp))
-            another_times = cell_tree[label_name_dict[another_label]].data.get_time()
-            another_times.remove(int(this_tp))
-            cell_tree[label_name_dict[one_label]].data.set_time(one_times)
-            cell_tree[label_name_dict[another_label]].data.set_time(another_times)
-        processed_labels += [one_label, another_label]
-    #
-    # if not overwrite:
-    #     seg_save_file = os.path.join("./output", embryo, "SegCellTimeCombined",
-    #                                  embryo + "_" + str(t).zfill(3) + "_segCell.nii.gz")
-    # else:
-    seg_save_file = segmented_cell_file_path
-    nib_save(output_seg_cell, seg_save_file)
 
 
 # get t from file name
