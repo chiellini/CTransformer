@@ -12,7 +12,7 @@ from lineage_gui_utils.lineage_tree import construct_celltree, read_cd_file
 from utils.data_io import check_folder
 
 
-def save_the_morphological_and_nuc_location_file(name_dictionary_path, embryo_name, running_max_time,CD_file_root,stat_file_root,raw_z_resolution=92,z_resolution=214,three_d_resolution=0.18):
+def save_the_morphological_and_nuc_location_file(name_dictionary_path, embryo_name, running_max_time,cd_file_path,stat_file_root,raw_z_resolution=92,z_resolution=214,three_d_resolution=0.18):
 
     label_name_dict = pd.read_csv(name_dictionary_path, index_col=0).to_dict()['0']
     name_label_dict = {value: key for key, value in label_name_dict.items()}
@@ -23,7 +23,7 @@ def save_the_morphological_and_nuc_location_file(name_dictionary_path, embryo_na
     volume_coefficient=three_d_resolution**3
     surface_coefficient=three_d_resolution**2
     # ---------------------read cd file---------------------------------
-    cd_file_path = os.path.join(CD_file_root, 'CD{}.csv'.format(embryo_name))
+    # cd_file_path = os.path.join(CD_file_root, )
     # cd_file_all_dict = {}
     cd_file_dataframe=read_cd_file(cd_file_path)
     # print('constructing cell tree for ', embryo_name)
@@ -51,7 +51,7 @@ def save_the_morphological_and_nuc_location_file(name_dictionary_path, embryo_na
             surface_dict = pickle.load(handle)
         # x y z is the size of the 3D volume, designed by you
         df_nucLoc = pd.DataFrame(
-            columns=['nucleus_label', 'nucleus_name', 'x_256', 'y_256', 'z_{}'.format(z_resolution), 'volume', 'surface', 'note'])
+            columns=['nucleus_label', 'nucleus_name', 'x_256', 'y_356', 'z_{}'.format(z_resolution), 'volume', 'surface', 'note'])
         for index_tmp in this_tp_cd_file_dataframe.index:
             cell_name_=this_tp_cd_file_dataframe.loc[index_tmp]['cell']
             cell_label_ = name_label_dict[cell_name_]

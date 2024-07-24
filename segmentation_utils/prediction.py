@@ -122,7 +122,7 @@ def testing_multiple_tiler_seg_memb(test_dataloader, model, output_size, savepat
         print(save_path)
         nib_save(pred_bin_save, save_path)
 
-def running_seg_memb(running_dataloader, model, gpu_device, savepath, embryo_names):
+def running_seg_memb(running_dataloader, model, gpu_device, savepath, embryo_names,is_4D):
     model.eval()
     runtimes = []
 
@@ -144,39 +144,68 @@ def running_seg_memb(running_dataloader, model, gpu_device, savepath, embryo_nam
         #     pred_bin = delete_isolate_labels(pred_bin)
         #     pred_bin = pred_bin.argmax(1)  # [channel, height, width, depth]
 
-        #  binary prediction
-        pred_memb = pred_memb[0, 0, :, :, :]
-        # print(torch.unique(pred_memb))
+        #  probability map prediction
+        if not is_4D:
+            pred_memb = pred_memb[0, 0, :, :, :]
+            # print(torch.unique(pred_memb))
 
-        pred_memb_resized = pred_memb.cpu().numpy().transpose([1, 2, 0])
-        # print(np.unique(pred_memb_resized))
-        if not isinstance(raw_image_shape,tuple):
-            raw_image_shape_normal=(raw_image_shape[0].item(),raw_image_shape[1].item(),raw_image_shape[2].item())
-            raw_image_shape=raw_image_shape_normal
-        pred_memb_resized = resize(pred_memb_resized.astype(np.float32), raw_image_shape, mode='constant',
-                                              cval=0, order=1,
-                                              anti_aliasing=True)
+            pred_memb_resized = pred_memb.cpu().numpy().transpose([1, 2, 0])
+            # print(np.unique(pred_memb_resized))
+            if not isinstance(raw_image_shape,tuple):
+                raw_image_shape_normal=(raw_image_shape[0].item(),raw_image_shape[1].item(),raw_image_shape[2].item())
+                raw_image_shape=raw_image_shape_normal
+            pred_memb_resized = resize(pred_memb_resized.astype(np.float32), raw_image_shape, mode='constant',
+                                                  cval=0, order=1,
+                                                  anti_aliasing=True)
 
-        #  binary prediction
-        # =============for regression to save as binary segmentation only======================
-        # prob_threshold = 0.8
-        # pred_bin[pred_bin > prob_threshold] = 1
-        # pred_bin[pred_bin < prob_threshold] = 0
-        # embryo_name, tp = embryo_names[i].split('_')[:2]
-        # save_path = os.path.join(savepath, embryo_name + '_' + tp + "_segMemb.nii.gz")
-        # nib_save(pred_bin.astype(np.uint8), save_path)
-        # ========================================================================================
+            #  binary prediction
+            # =============for regression to save as binary segmentation only======================
+            # prob_threshold = 0.8
+            # pred_bin[pred_bin > prob_threshold] = 1
+            # pred_bin[pred_bin < prob_threshold] = 0
+            # embryo_name, tp = embryo_names[i].split('_')[:2]
+            # save_path = os.path.join(savepath, embryo_name + '_' + tp + "_segMemb.nii.gz")
+            # nib_save(pred_bin.astype(np.uint8), save_path)
+            # ========================================================================================
 
-        # distance map prediction
-        # ==========================================================================
-        embryo_name, tp = embryo_names[i].split('_')[:2]
-        save_path = os.path.join(savepath, embryo_name,'SegMemb',embryo_name + '_' + tp + "_segMemb.nii.gz")
-        # print('saving ', save_path)
-        # print(np.unique(pred_memb_resized))
-        nib_save((pred_memb_resized * 256).astype(np.int16), save_path)
+            # distance map prediction
+            # ==========================================================================
+            embryo_name, tp = embryo_names[i].split('_')[:2]
+            save_path = os.path.join(savepath, embryo_name,'SegMemb',embryo_name + '_' + tp + "_segMemb.nii.gz")
+            # print('saving ', save_path)
+            # print(np.unique(pred_memb_resized))
+            nib_save((pred_memb_resized * 256).astype(np.int16), save_path)
 
-        # nib_save((pred_memb_resized * 256).astype(np.uint8), save_path)
-        # ===================================================================
+            # nib_save((pred_memb_resized * 256).astype(np.uint8), save_path)
+            # ===================================================================
+        else:
+            embryo_name, tp = embryo_names[i].split('_')[:2]
+            tp_this=int(tp)
+            interval_4d = 1
+            number_4d = 1
+
+            # raw_memb_4d_list_tem = []
+            for output_index,tp_4d_tem in enumerate(range(tp_this - number_4d * interval_4d, tp_this + number_4d * interval_4d + 1,
+                                   interval_4d)):
+                pred_memb_this = pred_memb[0, output_index, :, :, :]
+                # print(torch.unique(pred_memb_this))
+
+                pred_memb_resized = pred_memb_this.cpu().numpy().transpose([1, 2, 0])
+                # print(np.unique(pred_memb_resized))
+                if not isinstance(raw_image_shape, tuple):
+                    raw_image_shape_normal = (
+                    raw_image_shape[0].item(), raw_image_shape[1].item(), raw_image_shape[2].item())
+                    raw_image_shape = raw_image_shape_normal
+                pred_memb_resized = resize(pred_memb_resized.astype(np.float32), raw_image_shape, mode='constant',
+                                           cval=0, order=1,
+                                           anti_aliasing=True)
+                embryo_name, tp = embryo_names[i].split('_')[:2]
+                save_path = os.path.join(savepath, embryo_name, 'SegMemb', embryo_name + '_' + str(tp_4d_tem).zfill(3)+'_'+tp + "_segMemb.nii.gz")
+                # print('saving ', save_path)
+                # print(np.unique(pred_memb_resized))
+                nib_save((pred_memb_resized * 256).astype(np.int16), save_path)
+
+
 def testing_seg_memb(testing_dataloader, model, gpu_device, savepath, embryo_names):
     model.eval()
     runtimes = []

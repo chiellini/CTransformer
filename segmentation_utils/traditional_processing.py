@@ -91,9 +91,9 @@ def egg_edge_enhancement_for_pesudo_data(pesudo_gt_raw_path, pesudo_gt_processed
         # seg_membs_paths = os.listdir(os.path.join(pesudo_gt_raw_path, embryo_name, 'SegMemb'))
 
         for _, seg_cell_filename in enumerate(seg_cells_filenames):
-            tp_this=int(os.path.basename(seg_cell_filename).split('_')[1])
-            if tp_this>150:
-                parameters_list.append([pesudo_gt_raw_path,pesudo_gt_processed_path,embryo_name,seg_cell_filename])
+            # tp_this=int(os.path.basename(seg_cell_filename).split('_')[1])
+            # if tp_this>150:
+            parameters_list.append([pesudo_gt_raw_path,pesudo_gt_processed_path,embryo_name,seg_cell_filename])
 
 
             # segment_membrane([embryo_name, file_name, embryo_mask])
@@ -130,7 +130,7 @@ def calculation_inner_outer_boundary(paras):
     memb_inner_outer = np.logical_xor(binary_seg_cell_dialation, seg_memb_real_erosion)
 
     binary_seg_cell_closing = ndimage.binary_closing(binary_seg_cell, iterations=3)
-    binary_dia = ndimage.binary_dilation(binary_seg_cell_closing, iterations=7)
+    binary_dia = ndimage.binary_dilation(binary_seg_cell_closing, iterations=5)
     # binary_ero = ndimage.binary_erosion(binary_seg_cell_closing, iterations=1)
     egg_edge = np.logical_xor(binary_dia, binary_seg_cell_closing)
 

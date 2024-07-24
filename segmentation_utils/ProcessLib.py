@@ -274,23 +274,41 @@ def instance_segmentation_watershed(para):
 
     else:
         # Using clustering and
-        print('binary membrane ->> instance segmentation is_nuc_labelled False')
-        image0 = nib_load(segMemb_file_path)
-        # Check input is binary image
-        labels = np.unique(image0)
-        if len(labels) != 2:
-            if integrated_args.get('topology_constraint', False):
-                threshold_tmp = 0.5
-            else:
-                threshold_tmp = 256 * 0.8
+        # print('binary membrane ->> instance segmentation is_nuc_labelled False')
+        if integrated_args.get('is_4D',False):
+            # merge the heatmap/probability to bianry for time-lapse 3D results
 
-            print('Input of post-processing NNNNNNOTTTTTTTT binary, and the half of max threshold is set as : ',
-                  threshold_tmp)
-            # threhod_tmp = 256 * (args.get('mem_edt_threshold', 15) - 2) / args.get('mem_edt_threshold', 15)
-            image_tmp = np.zeros(image0.shape)
-            image_tmp[image0 > threshold_tmp] = 1
+            file_names_this_tp = glob.glob(
+                os.path.join(integrated_args.output_data_path, embryo_name, 'SegMemb',
+                             '{}_{}*segMemb.nii.gz'.format(embryo_name, str(tp).zfill(3))))
+            print(file_names_this_tp)
+            # raw image
+            image_raw = nib_load(segMemb_file_path)
+            image_tmp = np.zeros(image_raw.shape)
+            threshold_tmp = 256 * 0.8
+            for image_path_temm in file_names_this_tp:
+                image_this_tem=nib_load(image_path_temm)
+                image_tmp[image_this_tem > threshold_tmp] = 1
+
+            nib_save(image_tmp,os.path.join(integrated_args.output_data_path, embryo_name, 'SegBinaryMemb',
+                             '{}_{}_segMemb.nii.gz'.format(embryo_name, str(tp).zfill(3))))
         else:
-            image_tmp = image0
+            image0 = nib_load(segMemb_file_path)
+            # Check input is binary image
+            labels = np.unique(image0)
+            if len(labels) != 2:
+                if integrated_args.get('topology_constraint', False):
+                    threshold_tmp = 0.5
+                else:
+                    threshold_tmp = 256 * 0.8
+
+                print('Input of post-processing NNNNNNOTTTTTTTT binary, and the half of max threshold is set as : ',
+                      threshold_tmp)
+                # threhod_tmp = 256 * (args.get('mem_edt_threshold', 15) - 2) / args.get('mem_edt_threshold', 15)
+                image_tmp = np.zeros(image0.shape)
+                image_tmp[image0 > threshold_tmp] = 1
+            else:
+                image_tmp = image0
         # enhance the whole embryo edge for skin cellsssss
         # embryo_egg_edge = embryo_egg_edge_generation(image_tmp)
         # image_tmp[embryo_egg_edge] = 1

@@ -1,4 +1,5 @@
 #  import dependency library
+import glob
 import os
 import argparse
 import logging
@@ -27,7 +28,7 @@ path = os.path.dirname(__file__)
 this_parameters = argparse.ArgumentParser()
 this_parameters.add_argument('-cfg', '--cfg', default='PREDICTION', required=True, type=str,
                              help='Your detailed configuration of the network')
-this_parameters.add_argument('-gpu', '--gpu', default=[0,1], type=str,  # SHOULD BE THE SAME AS TRAINING
+this_parameters.add_argument('-gpu', '--gpu', default=[0, 1], type=str,  # SHOULD BE THE SAME AS TRAINING
                              help='support one GPU & multiple GPUs.')
 # this_parameters.add_argument('-restore', '--restore', default='', type=str)
 this_parameters.add_argument('--show_image_freq', default=20, type=int, help="frequency of showing MembAndNuc")
@@ -97,7 +98,7 @@ def main():
         # =============================================================
         Dataset = getattr(datasets, integrated_args.dataset_name)
         running_dataset = Dataset(embryo_names=integrated_args.running_embryo_names,
-            root=integrated_args.run_data_path,
+                                  root=integrated_args.run_data_path,
                                   is_input_nuc_channel=integrated_args.is_input_nuc_channel,
                                   transforms=integrated_args.run_transforms)
         running_loader = DataLoader(
@@ -126,10 +127,12 @@ def main():
                 gpu_device=this_gpu_device,
                 savepath=integrated_args.output_data_path,  # output folder
                 embryo_names=running_dataset.get_embryo_names(),
+                is_4D=integrated_args.get('is_4D', False)
                 # snapsot=visualizer,  # whether keep snap
             )
 
     if integrated_args.is_segment_cell:
+
         # read the binary segmentation in segMemb folder and process them
         validate_test_evaluate_membrane2cell(integrated_args)
 

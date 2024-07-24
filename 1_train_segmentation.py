@@ -165,8 +165,8 @@ def main():
         # print(len(data),data[0].shape,data[1].shape)
         # data = [t.cuda(non_blocking=True) for t in data]  # Set non_blocking for multiple GPUs
         # assert integrated_args.is_mem
-        raw_mem_nuc_transformed, labeled_mem_nuc_gt = data[:2]
-        labeled_mem_nuc_gt = labeled_mem_nuc_gt.to(device)
+        raw_mem_nuc_transformed, labeled_gt = data[:2]
+        labeled_gt = labeled_gt.to(device)
         # labeled_mem_nuc_gt
         # print('input of network raw data shape: ', raw_mem_nuc_transformed.shape, '<-> labelled data shape: ',
         #       labeled_mem_nuc_gt.shape)
@@ -184,8 +184,8 @@ def main():
 
         if integrated_args.criterion is not None:
             # print(torch.unique(output_pred,return_counts=True))
-            loss = this_criterion(output_pred, labeled_mem_nuc_gt, **integrated_args.criterion_kwargs)
-            weight_for_loss=(labeled_mem_nuc_gt!=0).sum()/(labeled_mem_nuc_gt==0).sum()
+            loss = this_criterion(output_pred, labeled_gt, **integrated_args.criterion_kwargs)
+            weight_for_loss=(labeled_gt!=0).sum()/(labeled_gt==0).sum()
             # print(loss,weight_for_loss)
             # print(loss,weight_for_loss)
             loss=loss*weight_for_loss
@@ -204,10 +204,16 @@ def main():
  
             if integrated_args.show_image_freq > 0 and (i % integrated_args.show_image_freq) == 0:
                 slice_num = raw_mem_nuc_transformed.shape[-1] // 2
-                image_dict = dict(Raw1=raw_mem_nuc_transformed[0, 0, :, :, slice_num].float(),
-                              Raw2=raw_mem_nuc_transformed[0, 1, :, :, slice_num].float(),
-                              target_bin=labeled_mem_nuc_gt[0, 0, :, :, slice_num].float(),
-                              output_bin=output_pred[0, 0, :, :, slice_num].float())
+                if integrated_args.is_input_nuc_channel:
+                    image_dict = dict(Raw1=raw_mem_nuc_transformed[0, 0, :, :, slice_num].float(),
+                                  Raw2=raw_mem_nuc_transformed[0, 1, :, :, slice_num].float(),
+                                  target_bin=labeled_gt[0, 0, :, :, slice_num].float(),
+                                  output_bin=output_pred[0, 0, :, :, slice_num].float())
+                else:
+                    image_dict = dict(Raw1=raw_mem_nuc_transformed[0, 0, :, :, slice_num].float(),
+                                      # Raw2=raw_mem_nuc_transformed[0, 1, :, :, slice_num].float(),
+                                      target_bin=labeled_gt[0, 0, :, :, slice_num].float(),
+                                      output_bin=output_pred[0, 0, :, :, slice_num].float())
 
                 visualizer.show_current_images(image_dict)
         if integrated_args.get('is_connect_visdom',False):

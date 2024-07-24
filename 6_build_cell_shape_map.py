@@ -10,7 +10,7 @@ from tqdm import tqdm
 
 from glob import glob
 
-from lineage_utils.lineage_tree import construct_celltree
+from lineage_gui_utils.lineage_tree import construct_celltree
 from segmentation_utils.ProcessLib import line_weight_integral
 from utils.data_io import nib_load, nib_save, check_folder
 

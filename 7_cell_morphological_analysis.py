@@ -131,7 +131,7 @@ if __name__ == '__main__':
     # is_generate_fate_wise_gui_data= True # depulicate all raw images and segmented files for ITK-SNAP-CVE software
 
     # =====================calculate volume surface contact=====================================
-    embryo_names = ['200113plc1p2']
+    embryo_names = ['170704plc1p1']
     # ['170704plc1p1', '170614plc1p1',
     #             '190314plc1p3', '181210plc1p3', '181210plc1p1', '181210plc1p2',
     #             '200309plc1p1', '200309plc1p2', '200309plc1p3', '200311plc1p1', '200311plc1p3', '200312plc1p2',
