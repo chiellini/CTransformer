@@ -11,6 +11,12 @@ net_params: # network parameters - import
   use_v2: True
 
 running_embryo_names:  [
+
+#                         '221017plc1p2','230215plc1ced3p3',
+#
+#              '180913plc1p1','181211plc1p1','181211plc1p2','181211plc1p3',
+#              '190222plc1p1','191003plc1p3','200312plc1p1','200312plc1p3','200315plc1p1',
+
 #  '170704plc1p1','170614plc1p1',
 #                       '190314plc1p3','181210plc1p3','181210plc1p1','181210plc1p2',
 #                       '200309plc1p1','200309plc1p2', '200309plc1p3','200311plc1p1','200311plc1p3','200312plc1p2',
@@ -22,7 +28,9 @@ running_embryo_names:  [
 #                       '200326plc1p3','200326plc1p4',
 #                       '200122plc1lag1ip1','200117plc1pop1ip2',
 #                        '200122plc1lag1ip2','200117plc1pop1ip3'
+
                          '200710hmr1plc1p1','200710hmr1plc1p2','200710hmr1plc1p3'
+
 ]
 
 dataset_name: Niigz4DRunDataset
