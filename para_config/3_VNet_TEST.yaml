@@ -1,0 +1,26 @@
+# =================================
+# Parameters for prediction (Paras for training will be preserved)
+# =================================
+net: VNet #  Network used for prediction
+net_params:
+  in_channels: 2
+dataset_name: NiigzTestDataset
+trained_model: ./ckpts/VNet/model_epoch_3398_best.pth
+seed: 1024
+is_input_nuc_channel: True
+
+
+# Data parameters
+test_data_path: ./DataSource/TrainingandEvaluation
+prediction_save_path: ./OutputData/
+test_transforms: # for testing
+  Compose([
+    Resize((256, 352, 224)),
+    NumpyType((np.float32, np.float32)),
+    ])
+
+# =================================
+# Parameters for Cell Instance Segmentation
+# =================================
+valid_data_dir: ./DataSource/TrainingandEvaluation/evaluation
+is_nuc_labelled: True

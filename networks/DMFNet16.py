@@ -136,10 +136,13 @@ class DMFUnit(nn.Module):
         # add shortcut
         shortcut = x
         if hasattr(self, "conv1x1x1_shortcut"):
+            # print('conv1x1x1_shortcut',x.shape, shortcut.shape)
             shortcut = self.conv1x1x1_shortcut(shortcut)
         elif hasattr(self, "conv2x2x2_shortcut"):
-            shortcut = self.conv2x2x2_shortcut(shortcut)
+            # print('conv2x2x2_shortcut',x.shape, shortcut.shape)
 
+            shortcut = self.conv2x2x2_shortcut(shortcut)
+        # print(h.shape)
         return h + shortcut
 
 
@@ -190,6 +193,7 @@ class DMFNet(nn.Module):
             self.out = nn.Softmax(dim=1)
         else:
             self.out = nn.Sigmoid()
+
 
         #  further process on the distance
         #  Weights initlization
@@ -250,6 +254,7 @@ class MDFNetBin(DMFNet):
         # num_in, num_out, kernel_size=1, stride=1, padding=None, groups=1, norm=Non
         self.out_conv = Conv3dBlock(n_first, out_class, kernel_size=1, stride=1, norm=norm)
 
+
     #def forward(self, memb, nuc):todo
     def forward(self, memb):
 
@@ -281,3 +286,181 @@ class MDFNetBin(DMFNet):
 
         return out
 
+class TopoDMFNet(DMFNet):
+    def __init__(self, in_channels=1, n_first=32, conv_channels=128, groups=8, norm="bn", out_class=2):
+        super().__init__(in_channels, n_first, conv_channels, groups, norm, out_class)
+        self.first_conv_nuc = copy.deepcopy(self.first_conv)
+        self.encoder_block1_nuc = copy.deepcopy(self.encoder_block1)
+        self.encoder_block2_nuc = copy.deepcopy(self.encoder_block2)
+        self.encoder_block3_nuc = copy.deepcopy(self.encoder_block3)
+
+        #===============================================================
+        #    decoder -- binary branch
+        #===============================================================
+        self.upsample1 = nn.Upsample(scale_factor=2, mode="trilinear", align_corners=False)
+        self.decoder_block1 = MFUnit(2*conv_channels+2*conv_channels, 2*conv_channels, groups=groups, stride=1, norm=norm)
+
+        self.upsample2 = nn.Upsample(scale_factor=2, mode="trilinear", align_corners=False)
+        self.decoder_block2 = MFUnit(2*conv_channels+conv_channels, conv_channels, groups=groups, stride=1, norm=norm)
+
+        self.upsample3 = nn.Upsample(scale_factor=2, mode="trilinear", align_corners=False)
+        self.decoder_block3 = MFUnit(conv_channels+n_first, n_first, groups=groups, stride=1, norm=norm)
+        self.upsample4 = nn.Upsample(scale_factor=2, mode="trilinear", align_corners=False)
+
+        # num_in, num_out, kernel_size=1, stride=1, padding=None, groups=1, norm=Non
+        self.out_conv = Conv3dBlock(n_first, out_class, kernel_size=1, stride=1, norm=norm)
+
+        # ===============================================================
+        #    decoder -- restore constrainst
+        # ===============================================================
+        self.upsample1_topo = nn.Upsample(scale_factor=4, mode="trilinear", align_corners=False)
+        self.decoder_block1_topo = MFUnit(2 * conv_channels, conv_channels, groups=groups, stride=1,
+                                     norm=norm)
+
+        self.upsample2_topo = nn.Upsample(scale_factor=4, mode="trilinear", align_corners=False)
+        self.decoder_block2_topo = MFUnit(conv_channels, n_first, groups=groups, stride=1,
+                                     norm=norm)
+
+        # self.upsample3_topo = nn.Upsample(scale_factor=2, mode="trilinear", align_corners=False)
+        # self.decoder_block3_topo = MFUnit(conv_channels + n_first, n_first, groups=groups, stride=1, norm=norm)
+        # self.upsample4_topo = nn.Upsample(scale_factor=2, mode="trilinear", align_corners=False)
+
+        # num_in, num_out, kernel_size=1, stride=1, padding=None, groups=1, norm=Non
+        self.out_conv_topo = Conv3dBlock(n_first, out_class, kernel_size=1, stride=1, norm=norm)
+
+        self.topo_out=nn.Sigmoid()
+
+
+    #def forward(self, memb, nuc):todo
+    def forward(self, memb):
+
+        #  encoder -- memb
+        x0 = self.first_conv(memb)
+        x1 = self.encoder_block1(x0)
+        x2 = self.encoder_block2(x1)
+        x3 = self.encoder_block3(x2)
+
+        # #  encoder -- memb
+        # x0_nuc = self.first_conv_nuc(memb) # todo , no nuc used
+        # x1_nuc = self.encoder_block1_nuc(x0_nuc)
+        # x2_nuc = self.encoder_block2_nuc(x1_nuc)
+        # x3_nuc = self.encoder_block3_nuc(x2_nuc)
+
+        #  decoder for segmentation
+        y1 = self.upsample1(x3)
+        y1 = torch.cat([x2, y1], dim=1)
+        y1 = self.decoder_block1(y1)
+        y2 = self.upsample2(y1)
+        y2 = torch.cat([x1, y2], dim=1)
+        y2 = self.decoder_block2(y2)
+        y3 = self.upsample3(y2)
+        y3 = torch.cat([x0, y3], dim=1)
+        y3 = self.decoder_block3(y3)
+        y4 = self.upsample4(y3)
+        y4 = self.out_conv(y4)
+        out1 = self.out(y4)
+
+        #  decoder for segmentation
+        y1_topo = self.upsample1_topo(x3)
+        # y1_topo = torch.cat([x2, y1_topo], dim=1)
+        y1_topo = self.decoder_block1_topo(y1_topo)
+        y2_topo = self.upsample2_topo(y1_topo)
+        # y2_topo = torch.cat([x1, y2_topo], dim=1)
+        y2_topo = self.decoder_block2_topo(y2_topo)
+        # y3_topo = self.upsample3_topo(y2_topo)
+        # y3_topo = torch.cat([x0, y3_topo], dim=1)
+        # y3_topo = self.decoder_block3_topo(y3_topo)
+        # y4_topo = self.upsample4_topo(y3_topo)
+        y4_topo = self.out_conv_topo(y2_topo)
+        out2 = self.topo_out(y4_topo)
+
+        return out1, out2
+
+class TopoConstraintDMFNet(DMFNet):
+    def __init__(self, in_channels=1, n_first=32, conv_channels=128, groups=8, norm="bn", out_class=2):
+        super().__init__(in_channels, n_first, conv_channels, groups, norm, out_class)
+        self.first_conv_nuc = copy.deepcopy(self.first_conv)
+        self.encoder_block1_nuc = copy.deepcopy(self.encoder_block1)
+        self.encoder_block2_nuc = copy.deepcopy(self.encoder_block2)
+        self.encoder_block3_nuc = copy.deepcopy(self.encoder_block3)
+
+        #===============================================================
+        #    decoder -- segmentation
+        #===============================================================
+        self.upsample1 = nn.Upsample(scale_factor=2, mode="trilinear", align_corners=False)
+        self.decoder_block1 = MFUnit(2*conv_channels+2*conv_channels, 2*conv_channels, groups=groups, stride=1, norm=norm)
+
+        self.upsample2 = nn.Upsample(scale_factor=2, mode="trilinear", align_corners=False)
+        self.decoder_block2 = MFUnit(2*conv_channels+conv_channels, conv_channels, groups=groups, stride=1, norm=norm)
+
+        self.upsample3 = nn.Upsample(scale_factor=2, mode="trilinear", align_corners=False)
+        self.decoder_block3 = MFUnit(conv_channels+n_first, n_first, groups=groups, stride=1, norm=norm)
+        self.upsample4 = nn.Upsample(scale_factor=2, mode="trilinear", align_corners=False)
+
+        # num_in, num_out, kernel_size=1, stride=1, padding=None, groups=1, norm=Non
+        self.out_conv = Conv3dBlock(n_first, out_class, kernel_size=1, stride=1, norm=norm)
+
+        # ===============================================================
+        #    decoder -- topological
+        # ===============================================================
+        self.upsample1_topo = nn.Upsample(scale_factor=4, mode="trilinear", align_corners=False)
+        self.decoder_block1_topo = MFUnit(2 * conv_channels, n_first, groups=groups, stride=1,
+                                     norm=norm)
+
+        self.upsample2_topo = nn.Upsample(scale_factor=4, mode="trilinear", align_corners=False)
+        # self.decoder_block2_topo = MFUnit(conv_channels , conv_channels, groups=groups, stride=1,norm=norm)
+
+        # self.upsample3_topo = nn.Upsample(scale_factor=2, mode="trilinear", align_corners=False)
+        # self.decoder_block2_topo = MFUnit(conv_channels , n_first, groups=groups, stride=1, norm=norm)
+
+        # self.upsample3_topo = nn.Upsample(scale_factor=4, mode="trilinear", align_corners=False)
+        # num_in, num_out, kernel_size=1, stride=1, padding=None, groups=1, norm=Non
+        self.out_conv_topo = Conv3dBlock(n_first, out_class, kernel_size=1, stride=1, norm=norm)
+
+        self.topo_out=nn.Sigmoid()
+
+
+    #def forward(self, memb, nuc):todo
+    def forward(self, memb):
+
+        #  encoder -- memb
+        x0 = self.first_conv(memb)
+        x1 = self.encoder_block1(x0)
+        x2 = self.encoder_block2(x1)
+        x3 = self.encoder_block3(x2)
+
+        # #  encoder -- memb
+        # x0_nuc = self.first_conv_nuc(memb) # todo , no nuc used
+        # x1_nuc = self.encoder_block1_nuc(x0_nuc)
+        # x2_nuc = self.encoder_block2_nuc(x1_nuc)
+        # x3_nuc = self.encoder_block3_nuc(x2_nuc)
+
+        #  decoder for segmentation
+        y1 = self.upsample1(x3)
+        y1 = torch.cat([x2, y1], dim=1)
+        y1 = self.decoder_block1(y1)
+        y2 = self.upsample2(y1)
+        y2 = torch.cat([x1, y2], dim=1)
+        y2 = self.decoder_block2(y2)
+        y3 = self.upsample3(y2)
+        y3 = torch.cat([x0, y3], dim=1)
+        y3 = self.decoder_block3(y3)
+        y4 = self.upsample4(y3)
+        y4 = self.out_conv(y4)
+        out1 = self.out(y4)
+
+        #  decoder for segmentation
+        y1_topo = self.upsample1_topo(x3) # dimension *2
+        # y1_topo = torch.cat([x2, y1_topo], dim=1)
+        y1_topo = self.decoder_block1_topo(y1_topo) # ouput channel / 2 = conv_channels
+        y2_topo = self.upsample2_topo(y1_topo) # dimension * 4
+        # y2_topo = torch.cat([x1, y2_topo], dim=1)
+        # y2_topo = self.decoder_block2_topo(y2_topo)  # ouput channel / 2 = n_first
+        # y3_topo = self.upsample3_topo(y2_topo) # dimension * 2
+        # y3_topo = torch.cat([x0, y3_topo], dim=1)
+        # y3_topo = self.decoder_block3_topo(y3_topo)
+        # y4_topo = self.upsample4_topo(y3_topo)
+        y4_topo = self.out_conv_topo(y2_topo)
+        out2 = self.topo_out(y4_topo)
+
+        return out1, out2

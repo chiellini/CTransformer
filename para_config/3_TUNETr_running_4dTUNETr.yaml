@@ -1,0 +1,61 @@
+# =================================
+# Parameters for prediction (Paras for training will be preserved)
+# =================================
+workflow_step: 3_RUN
+net: SwinUNETR #  Network used for training.
+net_params: # network parameters - import
+  img_size: (128,128,128)
+  in_channels: 3 # MRI have 4, now we are using raw_memb, raw_nuc, waiting pixel_to_nuc_dis
+  feature_size: 48
+  out_channels: 3
+  use_v2: True
+
+running_embryo_names:  [
+
+#                         '221017plc1p2','230215plc1ced3p3',
+#
+#              '180913plc1p1','181211plc1p1','181211plc1p2','181211plc1p3',
+#              '190222plc1p1','191003plc1p3','200312plc1p1','200312plc1p3','200315plc1p1',
+
+#  '170704plc1p1','170614plc1p1',
+#                       '190314plc1p3','181210plc1p3','181210plc1p1','181210plc1p2',
+#                       '200309plc1p1','200309plc1p2', '200309plc1p3','200311plc1p1','200311plc1p3','200312plc1p2',
+#                       '200314plc1p1','200314plc1p2','200314plc1p3', '200315plc1p2', '200315plc1p3','200316plc1p1',
+#                       '200316plc1p2','200316plc1p3','191022plc1pop1ip1',
+#                       '191022plc1pop1ip2',
+#
+#                       '191108plc1p1','200109plc1p1','200113plc1p2','200113plc1p3','200322plc1p2','200323plc1p1',
+#                       '200326plc1p3','200326plc1p4',
+#                       '200122plc1lag1ip1','200117plc1pop1ip2',
+#                        '200122plc1lag1ip2','200117plc1pop1ip3'
+
+                         '200710hmr1plc1p1','200710hmr1plc1p2','200710hmr1plc1p3'
+
+]
+
+dataset_name: Niigz4DRunDataset
+trained_model: /home/cimda/zelinli/CellAtlas/ckpts/SwinUNETR_4D_Input/model_last.pth
+seed: 1024
+
+
+# Data parameters
+run_data_path: ./DataSource/RunningDataset
+output_data_path: /home/cimda/INNERDisk1/ZELIN_MEMB_DATA/RunningDataset
+#prediction_save_path: ./OutputData/
+run_transforms: # for testing
+  Compose([
+    Resize((256, 384, 224)),
+    NumpyType((np.float32, np.float32, np.float32, np.float32))
+    ])
+
+# =================================
+# Parameters for Cell Instance Segmentation
+# =================================
+#valid_data_dir: ./DataSource/TrainingandEvaluation/evaluation
+is_predict_memb: True
+is_segment_cell: True
+is_4D: True
+
+# nuc labelld and nuc segmented together
+
+mem_edt_threshold: 9

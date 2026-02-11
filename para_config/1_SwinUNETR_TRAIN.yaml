@@ -1,0 +1,60 @@
+# =================================
+# Parameters for training
+# =================================
+train_data_dir: ./DataSource/TrainingandEvaluation/training
+#train_embryos: [170614plc1p1, 170704plc1p1]  # embryos used for training.
+#max_times: [94,135]
+net: SwinUNETR #  Network used for training.
+net_params: # network parameters - import
+  img_size: (128,128,128)
+  in_channels: 2 # MRI have 4, now we are using raw_memb, raw_nuc, waiting pixel_to_nuc_dis
+  feature_size: 48
+  out_channels: 1
+#  depths: (8, 8, 8, 8)
+
+#mse_loss
+criterion: torch_mse_log_loss
+# membrane_weighted_mse_loss, vnet_softmax_dice_score
+#criterion_kwargs:
+#  weight_type: square
+dataset_name: NiigzTrainDataset
+seed: 1024
+batch_size: 2
+
+#path_resume: /home/cimda/zelinli/CellAtlas/ckpts/SwinUNETR_1_20230802/model_epoch_400.pth
+num_epochs: 5000
+
+show_image_freq: 10
+show_loss_freq: 10
+is_connect_visdom: False
+# ====================validation during training=======================
+valid_save_freq: 100     # validation and save tmp model should be the same
+
+# ====================================================================
+
+start_iter: 0
+opt: Adam # how to fit? Adam or SGD?
+opt_params:
+  lr: 5e-3
+  weight_decay: 1e-5
+  amsgrad: true
+
+workers: 2 # process to load training data
+
+train_transforms: # for training
+  Compose([
+    RandCrop((128,128,128)),
+    RandomIntensityChange([0.1, 0.1]),
+    RandomFlip(0),
+    NumpyType((np.float32, np.float32, np.float32, np.float32))
+    ])
+
+#    RandCrop((128,128,128)),
+# =================================================================
+#is_using_labelled_nuc_edt: False #----biological constrainst---
+is_input_nuc_channel: True
+#is_input_pixel_to_nuc_dis: False
+# beside cshaper, cmap, cellatlas, no edt in other method,
+# if edt args is None, there is no edt (binary segmentaiton)
+#nuc_edt_threshold: 9
+mem_edt_threshold: 9 # 15 is from jf, I think it is good before 200-cell stage, maybe try 31

@@ -1,0 +1,36 @@
+# =================================
+# Parameters for training
+# =================================
+workflow_step: 2_VALIDATE
+
+net: DMFNet #  Network used for training.
+net_params: # network parameters - import
+  in_channels: 2 # MRI have 4, now we are using raw_memb, raw_nuc, waiting pixel_to_nuc_dis
+  n_first: 32
+  conv_channels: 64
+  groups: 16
+  norm: in
+  out_class: 1
+is_input_nuc_channel: True
+
+seed: 1024
+validating_restore_path: ./ckpts/DMFNet_1_20230904/
+
+get_memb: True
+get_cell: True
+is_connect_visdom: False
+
+# ====================validation during training=======================
+valid_data_dir: ./DataSource/TrainingandEvaluation/evaluation
+valid_save_freq: 100     # validation and save tmp model should be the same
+valid_dataset_name: NiigzValidateDataset
+valid_transforms: # for validation
+  Compose([
+    Resize((256, 384, 128)),
+    NumpyType((np.float32, np.float32, np.float32, np.float32))
+    ])
+
+
+# =============Necessary parameters for dataset and membrane2cell=========================
+is_nuc_labelled: False
+mem_edt_threshold: 9 # 15 is from jf, I think it is good before 200-cell stage, maybe try 31

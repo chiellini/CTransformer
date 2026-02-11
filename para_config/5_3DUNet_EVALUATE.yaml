@@ -1,0 +1,37 @@
+# =================================
+# Parameters for training
+# =================================
+workflow_step: 5_FINAL_EVALUATE
+
+net: UNet #  Network used for training.
+net_params: # network parameters - import
+  spatial_dims: 3
+  in_channels: 2
+  out_channels: 1
+  channels: (4, 8, 16, 32,64,128,256)
+  strides: (2, 2, 2, 2,2,2)
+  norm: batch
+  num_res_units: 2
+
+is_input_nuc_channel: True
+
+seed: 1024
+validating_restore_path: /home/cimda/zelinli/CellAtlas/ckpts/UNet_4_topo_bce_0.5
+
+get_memb: True
+get_cell: True
+
+# ====================validation during training=======================
+valid_data_dir: ./DataSource/TrainingandEvaluation/evaluation
+seg_membrane_input_root: ./OutputData/SwinUNETR_testing/evaluation
+valid_dataset_name: NiigzMembraneEnhancementDataset
+valid_transforms: # for validation
+  Compose([
+    Resize((256, 384, 128)),
+    NumpyType((np.float32, np.float32, np.float32, np.float32))
+    ])
+
+
+# =============Necessary parameters for dataset and membrane2cell=========================
+is_nuc_labelled: True # NOT JUST IN cell evaluation, also related to the binary segmentation or edt segmentation!
+mem_edt_threshold: 9 # 15 is from jf, I think it is good before 200-cell stage, maybe try 31

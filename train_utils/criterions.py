@@ -3,12 +3,37 @@ import numpy as np
 import torch.nn as nn
 import torch.nn.functional as F
 
+from torchmetrics.functional import dice,cosine_similarity,mean_squared_log_error,mean_squared_error
+from torchmetrics.functional.classification import binary_accuracy
 
 
 # start working on dev and delete useless code
 #==================================================
 #   different loss functions
 #==================================================
+
+# LMSE log mse based on torchmetrics
+
+def torch_bce_loss(output_pred,labeled_mem_nuc_gt):
+    loss_instance = torch.nn.BCELoss()
+    bce_loss = loss_instance(output_pred, labeled_mem_nuc_gt)
+    # print(torch.unique(output_pred))
+    # print(torch.unique(labeled_mem_nuc_gt))
+    # bce_loss = torch.mean(bce_loss, [1, 2, 3, 4])
+    # bce_loss=1/bce_loss-1
+    return bce_loss
+def torch_binary_accuracy_loss(pred,gt):
+    accuracy_tem=binary_accuracy(pred, gt)
+    # loss_tem = Variable(1/accuracy_tem, requires_grad=True)
+    loss_tem=1/accuracy_tem-1
+    loss_tem.requires_grad=True
+    return loss_tem
+
+def torch_mse_log_loss(pred,gt):
+    return mean_squared_log_error(pred,gt)
+
+def torch_mse_loss(pred,gt):
+    return mean_squared_error(pred,gt)
 
 #  MSE loss
 def mse_loss(output, target, weight_type):
@@ -60,13 +85,6 @@ def focal_loss(output, target, alpha=0.25, gamma=2.0):
     pt = torch.exp(logpt)
     loss = -((1 - pt) ** gamma) * logpt
     return loss.mean()
-
-#  dice loss
-def dice(output, target, eps=1e-5):
-    target = target.float()
-    num = 2 * (output * target).sum()
-    den = output.sum() + target.sum() + eps
-    return 1.0 - num/den
 
 #  generalized dice
 def generalized_dice_loss(output, target, eps=1e-5, weight_type="square"):
@@ -137,23 +155,25 @@ def attention_dice_loss(output, target, mask, eps=1e-5, weight_type="square"):
 #  function used to calculate the prediction scaore
 #===================================================
 #   dice loss without softmax
-def dice_score(predict, target, eps=1e-8):
-    num = 2 * (predict * target).sum() + eps
-    den = predict.sum() + target.sum() + eps
-    return num / den
+def Dice_score(predict, target, eps=1e-8):
+    loss_upper_part = 2 * (predict * target).sum() + eps
+    loss_lower_part = predict.sum() + target.sum() + eps
+    return loss_upper_part / loss_lower_part
 
 #  dice score after softmax
 def softmax_dice_score(predict, target, eps=1e-8):
     pred = predict > 0
     targ = target > 0
-    return dice_score(pred, targ)
+    return Dice_score(pred, targ)
 
 #
-def vnet_softmax_dice_score(predict, target, eps=1e-8):
-    num = 2 * (predict[:,1,:,:,:] * target).sum() + eps
-    den = torch.pow(predict[:,1,:,:,:],2).sum() + torch.pow(target,2).sum() + eps
+def VNet_soft_dice_score_loss(predict, target, eps=1e-8):
+    # in VNet: soft Dice loss function [30] which is computed in a voxel-wise manner
+    num = 2 * (predict * target).sum() + eps
+    # the probability of the voxels
+    den = torch.pow(predict,2).sum() + torch.pow(target,2).sum() + eps
     # maximaze num / den
-    return 1/(num / den)
+    return 1-(num / den)
 
 # # binary softmax dice score
 # def binary_channel_vnet_softmax_dice_score(predict, target, eps=1e-8):
