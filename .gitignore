@@ -3,6 +3,8 @@ DataSource/
 logs/
 .idea/
 ckpts/
+*.zip
+Untitled*
 
 # Byte-compiled / optimized / DLL files
 __pycache__/
