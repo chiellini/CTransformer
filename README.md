@@ -1,160 +1,225 @@
-# CellAtlas
+## CTransformer Manual
 
-This repository implements a 4D (3D+time) cell-segmentation and analysis pipeline for living *C. elegans* embryos.  
-It combines modern 3D convolutional networks with topological priors and lineage information to obtain accurate membrane and cell segmentations up to the late pre-hatching stages.
+**CTransformer: Deep-transformer-based 3D cell membrane tracking with subcellular-resolved molecular quantification**
 
-The code is organized as a sequence of numbered scripts in the project root (`1_xx.py`–`8_xx.py`) together with reusable components under `networks/`, `data_utils/`, `segmentation_utils/`, `train_utils/`, and `lineage_gui_utils/`.  
-This README is written to help reviewers understand how the pieces fit together, what each numbered script does, and how the implementation relates to the methodology described in the accompanying manuscript.
+This repository contains the implementation of **CTransformer**, an integrated experimental–computational pipeline for 4D (3D + time) cell morphology segmentation, nuclei-independent lineage tracing, and molecular quantification in living *C. elegans* embryos, as described in your manuscript *“CTransformer: Deep-transformer-based 3D cell membrane tracking with subcellular-resolved molecular quantification”*.  
 
----
+CTransformer is composed of three tightly coupled modules:
 
-## High-level overview
+- **TUNETr Module** – topology-constrained transformer-based membrane segmentation and 4D morphology mapping.
+- **m2nGAN Module** – membrane-to-nucleus GAN that generates pseudo-nucleus images for lineage tracing from membrane-only data. Implemented in the separate repository [`m2nGAN`](https://github.com/chiellini/m2nGAN).
+- **MolQuantifier Module** – cell- and contact-wise molecular quantification on top of the morphology and lineage maps.
 
-- **Imaging data**: 3D confocal time-lapse stacks of *C. elegans* embryos with membrane and (optionally) nuclear channels, stored as NIfTI volumes.
-- **Goal**: For each embryo and each time point, obtain an accurate instance segmentation of all cells, associate them with biological cell names (lineage), and extract morphological and contact statistics.
-- **Approach**:
-  - Train 3D/4D deep networks for membrane segmentation (`1_xx.py`, `4_xx.py`).
-  - Use membrane predictions to derive cell-instance segmentations and select the best models (`2_5_validate_segmentation.py`, `3_xx.py`, `5_xx.py`).
-  - Incorporate **topological losses** (via persistent homology and Wasserstein distances) and **semi-supervision** to regularize training (`4_xx.py`).
-  - Build lineage-consistent cell identity maps and compute cell-level morphological descriptors (`6_xx.py`, `7_xx.py`).
-  - Package the results into GUI-friendly formats for visual inspection and cell-/fate-wise exploration (`8_xx.py`).
-
-The main networks are defined under `networks/` (e.g. UNet, VNet, DMFNet, Swin-UNETR/TUNETr-style models), data loading and augmentation under `data_utils/`, loss functions and topological utilities under `train_utils/`, and post-processing under `segmentation_utils/`.
+The code in this repository mainly implements the **TUNETr** and **MolQuantifier** modules, including the 1–8 series Python scripts for training, inference, morphology/lineage-aware post-processing, and GUI data generation. The design and terminology follow the CTransformer manuscript and build on the CMap pipeline structure described in the CMap manual [`CMap`](https://github.com/chiellini/CMap).
 
 ---
 
-## Numbered scripts: end-to-end workflow
+## 1. Introduction
 
-The top-level scripts are numbered to reflect an approximate chronological workflow from model training to biological analysis.  
-All scripts use a common YAML-based configuration system implemented in `para_config/parser.py`.
+Deep learning segmentation together with 4D fluorescence imaging allows *in vivo* reconstruction of cell morphologies and molecular distributions at subcellular resolution. However, quantifying molecules such as E‑cadherin on precise cell surfaces and interfaces is challenging because:
 
-### 1. Supervised training – baseline 3D and 4D models
+- simultaneous imaging of membranes, nuclei, and molecules of interest is limited by photobleaching and phototoxicity, and  
+- classical pipelines require a dedicated nucleus channel for lineage tracing, leaving fewer channels for additional markers.
+
+**CTransformer** addresses these limitations by:
+
+- reconstructing a **4D cell morphology map** of *C. elegans* embryos to the late ~550‑cell stage using only a membrane fluorescence channel,
+- generating **pseudo‑nucleus images** from segmented membranes with **m2nGAN** to support nucleus-free lineage tracing, and
+- enabling **subcellular-resolved quantification** of molecular signals (e.g. HMR‑1/E‑cadherin) on cell surfaces and cell–cell contact interfaces with **MolQuantifier**.
+
+In quantitative benchmarks reported in the manuscript, CTransformer:
+
+- outperforms 3DUNet++, VNet, SwinUNETR, StarDist3D, and CShaper/CShaper++ on Dice, Hausdorff distance, and Jaccard index, especially at late stages with high cell density;  
+- supports lineage tracing up to the 550‑cell stage using pseudo nuclei generated by m2nGAN; and  
+- reveals highly reproducible, lineage- and fate-specific adhesion patterns across embryos.
+
+For methodological details and biological results, please refer to the main manuscript (PDF in `Downloads/Manuscript-submitting1.pdf`) and the Supplementary Information.
+
+---
+
+## 1.1 Code and data links
+
+- **CTransformer (this repository)**  
+  - Implements the **TUNETr** membrane segmentation pipeline, topology-aware training, semi-supervision, shape-map construction, and molecular quantification, with numbered Python scripts `1_xx.py`–`8_xx.py`.  
+
+- **m2nGAN (membrane → pseudo nuclei)**  
+  - Repository: [`m2nGAN`](https://github.com/chiellini/m2nGAN)  
+  - Implements the **m2nGAN Module**, which takes segmented membranes (from TUNETr) and generates pseudo nucleus images suitable for lineage tracing pipelines (e.g. StarryNite/AceTree-style or newer tools).
+
+- **Public datasets and software package for CTransformer**  
+  - As stated in the Methods section of the manuscript, code, software, and raw/segmented data are available via Figshare:  
+    `https://doi.org/10.6084/m9.figshare.27085657`  
+  - These datasets include:  
+    - training/evaluation embryos for TUNETr,  
+    - 3D Shape Evaluation and Time-lapse 2D Evaluation datasets,  
+    - lineage-tracing evaluation datasets for m2nGAN,  
+    - HMR‑1/E‑cadherin dual-channel data for MolQuantifier.
+
+- **Related pipeline: CMap**  
+  - For a step-by-step Jupyter/Colab-style tutorial and a more general user manual, see the CMap segmentation manual [`CMap`](https://github.com/chiellini/CMap). CTransformer extends this style of pipeline with transformer-based networks, topology-aware losses, m2nGAN, and MolQuantifier.
+
+---
+
+## 2. Modules and workflow overview
+
+### 2.1 TUNETr Module – topology-constrained transformer segmentation
+
+The **TUNETr Module** is responsible for robust membrane segmentation and 4D morphology reconstruction:
+
+- Architecture: transformer-based U-shape network inspired by SwinUNETR, with relative positional attention and tailored inductive biases for embryonic images.
+- Training strategy:
+  - **iTUNETr**: initial specialist model trained on manually annotated volumes.  
+  - **Topology-constrained training**: adds a **topological loss** term based on persistent homology and Wasserstein distance (`train_utils.topological_func`) to preserve the correct number and connectivity of membrane structures.  
+  - **sTUNETr**: semi-supervised variant trained on a mixture of manual and synthetic GT (human-in-the-loop corrected predictions) to improve generalization across embryos and imaging conditions.  
+  - **4dTUNETr**: multi-timepoint extension that jointly considers neighbouring time points and aggregates multiple predictions per time point for increased robustness.
+
+In this repository, the TUNETr workflow is implemented by:
+
+- **`1_train_segmentation.py` / `1_4D_train_segmentation.py`** – baseline 3D and 4D supervised training.  
+- **`4_train_topologically.py`** – adds topological loss on top of geometric loss.  
+- **`4_train_enhancement.py` / `4_train_enhancement_trying_mp.py`** – explores enhanced and multi-process topological training.  
+- **`4_semi_train_segmentation.py`** – semi-supervised training using pseudo labels and per-sample weights.
+
+### 2.2 m2nGAN Module – pseudo-nucleus generation for lineage tracing
+
+The **m2nGAN Module** is implemented in the separate repository [`m2nGAN`](https://github.com/chiellini/m2nGAN):
+
+- Uses segmented single-cell morphologies from 4dTUNETr as input.  
+- Generates size- and position-informed octahedral seeds and transforms them into pseudo nucleus images using a 3D CycleGAN-style architecture.  
+- Produces pseudo nuclei with improved signal-to-noise ratio and contrast compared to raw nucleus fluorescence, as evaluated by PSNR, SNR, precision, recall, and accuracy on lineage-tracing datasets.
+
+These pseudo nuclei can then be used in downstream lineage-tracing tools to obtain cell identities without a dedicated nucleus fluorescence channel.
+
+### 2.3 MolQuantifier Module – molecular quantification on cell shapes and contacts
+
+The **MolQuantifier Module** is implemented in this repository (principally via scripts `6_xx.py`, `7_xx.py`, `8_xx.py` and utilities in `lineage_gui_utils/`, `segmentation_utils/`, and `utils/`):
+
+- Takes unified single-cell segmentations (`SegCell` volumes) and lineage assignments as input.  
+- Computes:
+  - per-cell **volume**, **surface area**, and **shape irregularity**,  
+  - **pairwise contact areas** between cells, and  
+  - **molecular intensities** on surfaces and specific contact interfaces (e.g. HMR‑1/E‑cadherin intensity).  
+- Aggregates these measurements into CSV files at cell, lineage, and fate levels and prepares GUI-ready data for visualization in ITK-SNAP-CVE (cell-wise and fate-wise views).
+
+---
+
+## 3. Numbered scripts: practical workflow
+
+The top-level Python scripts in the project root (`1_xx.py`–`8_xx.py`) are designed as a chronological workflow, reusing building blocks under `networks/`, `data_utils/`, `segmentation_utils/`, `train_utils/`, and `lineage_gui_utils/`. All scripts share a YAML-based configuration system via `para_config/parser.py` (see the `para_config/` folder).
+
+### 3.1 Training and validation (TUNETr)
 
 - **`1_train_segmentation.py`**  
-  - Trains a supervised 3D membrane-segmentation network on labelled volumes.  
-  - Uses the configuration specified by `-cfg/--cfg` (e.g. `TRAIN`), which defines the dataset (`data_utils/datasets.py`), network architecture (`networks`), optimizer, and loss in `train_utils/criterions`.  
-  - Supports single- and multi-GPU training and optional visualization via `train_utils/show_train.Visualizer`.
+  - Supervised training of a 3D membrane segmentation model.  
+  - Uses `--cfg` to select a configuration (e.g. `TRAIN`), which specifies:
+    - dataset class in `data_utils/datasets.py`,  
+    - network in `networks/` (e.g. UNet, VNet, DMFNet, Swin-UNETR/TUNETr),  
+    - optimizer and loss in `train_utils/criterions`.  
+  - Creates checkpoints (`.pth`) in a run-specific directory.
 
 - **`1_4D_train_segmentation.py`**  
-  - Similar to `1_train_segmentation.py`, but designed for 4D inputs where temporal context (adjacent time points) is used during training.  
-  - Uses a cycling sampler (`data_utils/sampler.CycleSampler`) to iterate over the 4D training dataset and periodically saves model checkpoints for later selection.
-
-### 2. Model selection and validation
+  - Similar to `1_train_segmentation.py` but uses temporal context and 4D loaders to form 4dTUNETr.
 
 - **`2_5_validate_segmentation.py`**  
-  - Performs model selection and validation over a directory of trained checkpoints.  
-  - For each checkpoint, it:
-    - Reconstructs the network and loads the weights.
-    - Evaluates membrane segmentation via `train_utils.validation_during_training.validate_memb_seg_assembly`, reporting per-embryo and global losses (e.g. MSE, negative log-likelihood, cross-entropy).
-    - Optionally converts membranes to cell instances and evaluates cell-level Dice, Jaccard, and 95th-percentile Hausdorff distance via `segmentation_utils.instance_segmentation.validate_test_evaluate_membrane2cell`.
-  - Selects the best-performing checkpoint(s) for downstream prediction.
+  - Loops over saved checkpoints and evaluates:
+    - membrane segmentation metrics (MSE, NLL, CE, topological errors) using `train_utils.validation_during_training.validate_memb_seg_assembly`,  
+    - cell-instance segmentation metrics (Dice, Jaccard, HD95) via `segmentation_utils.instance_segmentation.validate_test_evaluate_membrane2cell`.  
+  - Selects the best-performing model(s) for downstream prediction.
 
-### 3. Inference on validation/test and running datasets
+- **`3_test_segmentation.py`** and **`3_run_segmentation.py`**  
+  - `3_test_segmentation.py`: runs membrane segmentation on a held-out test set, saving outputs to `./OutputData/<net>_testing/SegMemb`.  
+  - `3_run_segmentation.py`: runs membrane segmentation on full “running” datasets (e.g. 4D movies) and, if configured, directly generates cell-instance segmentations.
 
-- **`3_test_segmentation.py`**  
-  - Runs membrane segmentation on a held-out test set defined in the configuration file.  
-  - Loads a single trained model, applies it to test volumes via `segmentation_utils.prediction.testing_seg_memb`, and saves membrane predictions to `./OutputData/<net>_testing/SegMemb`.  
-  - Optionally converts membranes to cell instances using `validate_test_evaluate_membrane2cell`.
-
-- **`3_run_segmentation.py`**  
-  - Runs the trained network on a “running” (unlabelled or partially labelled) dataset, typically a full 4D time series for each embryo.  
-  - Uses `segmentation_utils.prediction.running_seg_memb` to produce membrane segmentations and, if configured, immediately derives cell-instance segmentations.
-
-### 4. Topological and semi-supervised training
-
-These scripts implement the main methodological novelty: integrating topological constraints and semi-supervision into membrane segmentation.
-
-- **`4_train_topologically.py`**  
-  - Trains a membrane-segmentation model with an additional **topological loss** term.  
-  - Uses persistent homology and a Wasserstein distance between predicted and ground-truth persistence diagrams (`train_utils.topological_func.wasserstein_distance_torch`) to penalize incorrect topology (e.g. missing or spurious cavities).  
-  - Combines geometric and topological losses with intensity-based weighting to focus the penalty on membrane regions.
-
-- **`4_train_enhancement.py`** and **`4_train_enhancement_trying_mp.py`**  
-  - Enhance training using a combination of:
-    - Binary (or regression) losses on membrane predictions.
-    - Topological distances computed in parallel (multi-process) for improved efficiency (`train_utils.topological_func.multiple_process_4_calculate_ph_distance`).  
-  - `4_train_enhancement_trying_mp.py` explores a multiprocessing training strategy where several worker processes share the same model and optimizer for topological loss computation.
-
-- **`4_semi_train_segmentation.py`**  
-  - Implements a **semi-supervised** training regime.  
-  - Uses additional pseudo-labels and per-sample weights (`gt_weights`) to reflect confidence or prior biological knowledge (e.g. stages, cell counts).  
-  - The main loss is still defined in `train_utils.criterions`, but reweighted by both class imbalance and per-sample weights.
-
-### 5. Topology-aware validation for semi-supervised models
+- **`4_train_topologically.py` / `4_train_enhancement.py` / `4_train_enhancement_trying_mp.py` / `4_semi_train_segmentation.py`**  
+  - Implement the topology-constrained and semi-supervised variants of TUNETr as described in the manuscript (Sections “CTransformer segments cell morphologies accurately…” and “Detailed Training and Running Segmentation Workflow”).
 
 - **`5_validate_semi_supervised_topologically.py`**  
-  - Validates a fixed semi-supervised model across a range of membrane thresholds, with explicit topological criteria.  
-  - For each threshold it:
-    - Runs membrane validation and computes both intensity-based losses and topological errors (e.g. difference in the number of holes);  
-      this is again done via `validate_memb_seg_assembly`.  
-    - Optionally recomputes cell-instance segmentations and evaluates Dice, Jaccard, and HD95 via `validate_cell_seg_assembly`.  
-  - Reports the threshold that best matches the target topology and/or maximizes cell-level Dice, to be used as the final binarization rule.
+  - Performs threshold and topology-aware validation for semi-supervised models, scanning across binarization thresholds and reporting best thresholds by topological and cell-level metrics.
 
-### 6. Building lineage-consistent cell identity maps
-
-These scripts connect segmentation outputs with known cell lineages to build unified “cell shape maps”.
+### 3.2 Building cell shape maps and cell identities
 
 - **`6_build_cell_shape_map.py`**  
-  - Operates on per-embryo segmentations (`SegCell` volumes) together with  
-    - manually annotated nuclei (`AnnotatedNuc` volumes) and  
-    - a cell-lineage tree built from CD files (`lineage_gui_utils.lineage_tree.construct_celltree`).  
-  - For each time point, assigns a **biological cell identity** (name) to each segmented cell by matching nuclei to segmentation labels and enforcing lineage consistency.  
-  - Resolves ambiguous assignments and division events by inspecting local geometry and membrane predictions.  
-  - Writes back updated `SegCell` volumes in which voxel labels correspond to stable cell identities across time.
+  - Given:
+    - segmented membranes and cells (`SegMemb`, `SegCell`),  
+    - `AnnotatedNuc` volumes, and  
+    - lineage trees from CD files,  
+  - assigns a stable biological cell identity to each segmented region over time, taking into account divisions and mergers.  
+  - Writes updated `SegCell` volumes whose labels correspond to named cells, and stores mapping dictionaries and quality-control CSVs.
 
 - **`6_build_cell_shape_map_for_app.py`**  
-  - A streamlined variant tailored to the application-facing data layout in `CellAppData`.  
-  - Uses the same logic but reads and writes from the directories expected by the GUI application.
+  - Variant targeted at the `CellAppData` layout used by the GUI-facing application; logic is the same but paths and resolutions follow the app’s conventions.
 
-### 7. Cell morphological analysis
+### 3.3 Morphological analysis and molecular quantification
 
 - **`7_cell_morphological_analysis.py`**  
-  - Computes per-cell morphological descriptors for each embryo and time point from the unified `SegCell` volumes:  
-    - volume (voxel count),  
-    - surface area (via binary dilation and boundary extraction), and  
-    - pairwise cell–cell contact areas.  
-  - Stores these as per-time-point dictionaries (pickled) and then aggregates them into CSV tables via  
-    `lineage_gui_utils.save_nuc_loc.save_the_morphological_and_nuc_location_file`, which also links in nuclear positions and physical voxel sizes.  
-  - Provides the quantitative data used in the manuscript for analysing cell sizes, shapes, and contacts.
+  - For each embryo and time point:
+    - computes cell volumes, surface areas, and contact surfaces,  
+    - stores per-time-point dictionaries (`*_volume.txt`, `*_surface.txt`, `*_contact.txt`),  
+    - then aggregates them across time into CSV tables, and  
+    - calls `lineage_gui_utils.save_nuc_loc.save_the_morphological_and_nuc_location_file` to generate per-cell statistics and nuclear locations at physical units.
 
 - **`7_cell_morphological_analysis_for_app.py`**  
-  - Same computations as above, but adapted to the directory structure and resolutions used in the GUI application.
+  - Same algorithms but adapted to the `CellAppData` directory and resolution settings.
 
-### 8. GUI data generation for cell- and fate-wise exploration
+### 3.4 GUI data generation for ITK-SNAP-CVE
 
 - **`8_generate_gui_data.py`**  
-  - Generates data folders for interactive inspection with ITK-SNAP or custom GUI tools.  
-  - For each embryo, calls `lineage_gui_utils.generate_gui.generate_cell_wise_gui_data` to copy raw 3D stacks, unified `SegCell` volumes, and statistics into a self-contained folder.  
-  - Optionally generates **fate-wise** views by regrouping cells according to their terminal fates (e.g. muscle, neuron, skin) using `generate_fate_wise_from_cell_wise_gui_data`.  
-  - Also creates a simple fate dictionary CSV for GUI-side decoding.
+  - Generates **cell-wise GUI data**: copies raw membrane volumes, unified `SegCell` volumes, statistics, and mapping dictionaries into a folder layout compatible with ITK-SNAP-CVE, under embryo-wise directories.  
+  - Optionally generates **fate-wise GUI data**, where cells are regrouped by fate categories (e.g. Death, GermCell, Intestine, Muscle, Neuron, Skin, Pharynx, Other, Unspecified).
 
 - **`8_generate_gui_data_for_app.py`**  
-  - Application-oriented variant that uses the `CellAppData` layout and generates both cell-wise and fate-wise GUI datasets for specific embryos and segmentation methods.
+  - Application-oriented version for the `CellAppData` hierarchy:  
+    - reads raw stacks from `RawStack/`,  
+    - reads unified segmentations from `SegStack/`,  
+    - uses `Statistics/` and `CDfiles/` to populate GUI data, and  
+    - exports both cell-wise and fate-wise GUI folders for quick loading into visualization tools.
 
 ---
 
-## Configuration, data, and reproducibility
+## 4. Configuration, environment, and reproducibility
 
-- **Configuration files**:  
-  - All numbered scripts accept a `--cfg` argument (e.g. `TRAIN`, `MEMBRANE_VALIDATE`, `PREDICTION`) that points to a YAML entry handled by `para_config/parser.py`.  
-  - These YAML entries define: data paths, embryo lists, network architecture, optimization hyper-parameters, augmentation pipelines, and which workflow step (training, validation, testing) to execute.
+- **Configuration**  
+  - All top-level scripts accept a `--cfg` argument that selects a YAML configuration handled by `para_config/parser.py` (for example, entries like `TRAIN`, `MEMBRANE_VALIDATE`, `PREDICTION`).  
+  - YAML entries define:
+    - data roots (training, validation, test, running),  
+    - embryo lists and CD files,  
+    - network type and hyper-parameters,  
+    - optimizer, learning rate schedule, batch size, and number of epochs/iterations,  
+    - whether to use topology loss, semi-supervision, or 4D inputs,  
+    - which workflow “step” to run (e.g. training vs validation vs prediction).
 
-- **Randomness and GPU usage**:  
-  - All training and validation scripts set NumPy and PyTorch random seeds (`integrated_args.seed`) and support both single- and multi-GPU execution.  
-  - Multi-GPU support is implemented via `torch.nn.DataParallel`, with device selection controlled by `--gpu`.
+- **Environment**  
+  - This repository assumes a Linux environment with CUDA-enabled GPUs and a modern PyTorch stack.  
+  - For a concrete conda environment template, reviewers can refer to:
+    - `environment.yml` from the CMap repository [`CMap`](https://github.com/chiellini/CMap), and  
+    - `requirements.txt` from the m2nGAN repository [`m2nGAN`](https://github.com/chiellini/m2nGAN).  
+  - The exact versions used in the manuscript are specified in the Software/Data Availability section and Figshare bundle.
 
-- **Intermediate outputs**:  
-  - Trained models are saved as `.pth` checkpoints containing iteration counters, network weights, and optimizer states.  
-  - Segmentation outputs are stored as NIfTI volumes (`*_segMemb.nii.gz`, `*_segCell.nii.gz`) under `./OutputData` or user-specified roots.  
-  - Morphological and contact statistics, as well as mapping dictionaries between segmentation labels and cell names, are written as pickled dictionaries and CSV files for downstream analysis.
+- **Random seeds and GPU usage**  
+  - All training and validation scripts set NumPy and PyTorch random seeds (`integrated_args.seed`).  
+  - Multi-GPU training is supported via `torch.nn.DataParallel`, selected through the `--gpu` argument in the scripts.
+
+- **Outputs and data formats**  
+  - **Checkpoints**: `.pth` files with `iter`, `state_dict`, and `optim_dict`.  
+  - **Segmentations**: NIfTI volumes (`*_segMemb.nii.gz`, `*_segCell.nii.gz`, `*_annotatedNuc.nii.gz`) in embryo-wise folders.  
+  - **Statistics**: pickled dictionaries and CSVs summarizing volumes, surfaces, contact areas, molecular intensities, and nuclear locations.  
+  - **GUI data**: folder hierarchies for ITK-SNAP-CVE (cell-wise and fate-wise).
 
 ---
 
-## How this code supports the manuscript
+## 5. How this repository relates to the CTransformer manuscript
 
-- **Segmentation quality**: The `1_xx.py`, `3_xx.py`, and `4_xx.py` scripts implement the baseline and topology-enhanced networks whose membrane and cell-instance segmentation performance is reported in the paper.  
-- **Topological regularization**: The persistent-homology-based losses in `4_train_topologically.py` and the enhancement scripts give a concrete implementation of the “topology-aware” training described in the methods section.  
-- **Semi-supervision**: `4_semi_train_segmentation.py` and `5_validate_semi_supervised_topologically.py` realize the semi-supervised and topology-guided model selection experiments.  
-- **Biological readouts**: The mapping and analysis steps (`6_xx.py`, `7_xx.py`, `8_xx.py`) provide the quantitative and visual outputs used to study cell shapes, contacts, and fates across development.
+From the reviewers’ perspective, the mapping between manuscript components and code is:
 
-Together, these components form a coherent, reproducible pipeline from raw 4D microscopy data to biologically interpretable cell-level statistics and visualizations.
+- **TUNETr Module** (Sections “CTransformer segments cell morphologies accurately…” and “Detailed Training and Running Segmentation Workflow”)  
+  - Implemented mainly by `1_xx.py`, `4_xx.py`, `2_5_validate_segmentation.py`, `3_xx.py`, and utilities in `networks/`, `data_utils/`, `train_utils/`, and `segmentation_utils/`.
+
+- **m2nGAN Module** (Sections “With the m2nGAN Module, CTransformer traces cell lineages accurately…”)  
+  - Implemented in the separate repository [`m2nGAN`](https://github.com/chiellini/m2nGAN).  
+  - This repository provides the segmented membranes and single-cell morphologies used as input to m2nGAN.
+
+- **MolQuantifier Module** (Sections “With the MolQuantifier Module, CTransformer automatically quantifies…” and “HMR-1/E-Cadherin quantification reveals…”)  
+  - Implemented by `6_xx.py`, `7_xx.py`, `8_xx.py` and the `lineage_gui_utils/`, `segmentation_utils/`, and `utils/` subpackages.
+
+Together, these components implement the complete CTransformer pipeline for generating 4D morphology and lineage maps from membrane images, generating pseudo-nucleus images for lineage tracing, and quantifying molecular distributions at subcellular resolution across entire *C. elegans* embryos.
+
