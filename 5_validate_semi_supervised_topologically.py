@@ -55,6 +55,15 @@ if integrated_args.is_connect_visdom and (integrated_args.show_image_freq > 0 or
     visualizer = Visualizer(1)
 
 
+def parse_gpu_ids(gpu_arg):
+    if isinstance(gpu_arg, (list, tuple)):
+        return [int(g) for g in gpu_arg]
+    if isinstance(gpu_arg, str):
+        gpu_ids = [int(g.strip()) for g in gpu_arg.split(',') if g.strip()]
+        return gpu_ids or [0]
+    return [int(gpu_arg)]
+
+
 def main():
     """NiigzValidateDataset
     :return:
@@ -72,22 +81,24 @@ def main():
     # =====================================================
     #  construct network and resume network for validation
     # =====================================================
+    gpu_ids = parse_gpu_ids(integrated_args.gpu)
+
     if integrated_args.get('get_memb', False):
 
         validating_model_path = integrated_args.validating_restore_model
         Network = getattr(networks, integrated_args.net)
         this_model = Network(**integrated_args.net_params)
-        if torch.cuda.device_count() > 1 and len(integrated_args.gpu) > 1:
+        if torch.cuda.device_count() > 1 and len(gpu_ids) > 1:
             print("Using", torch.cuda.device_count(), "GPUs!")
             # Set the device to the first GPU
-            device = torch.device("cuda:0")
+            device = torch.device("cuda:{}".format(gpu_ids[0]))
             # Create a model and move it to the first GPU
             this_network = this_model.to(device)
             # Use DataParallel to wrap the model and use multiple GPUs
             this_network = torch.nn.DataParallel(this_network)
         else:
             print("Using only one GPU")
-            device = torch.device("cuda:" + str(integrated_args.gpu[0]) if torch.cuda.is_available() else "cpu")
+            device = torch.device("cuda:" + str(gpu_ids[0]) if torch.cuda.is_available() else "cpu")
             this_network = this_model.to(device)
         # ===================================
         # load the trained model
@@ -165,60 +176,63 @@ def main():
                 # ========================================================================================
                 # validate the seg cells from THIS model's seg membrane volume !
                 # ========================================================================================
-                saving_segCell_path = os.path.join('./OutputData', integrated_args.net + '_topological_valuating', 'SegCell')
+                saving_segCell_path = os.path.join('./OutputData', integrated_args.net + '_topology_valuating', 'SegCell')
 
                 segCell_file_paths = glob.glob(os.path.join(saving_segCell_path,'*segCell.nii.gz'))
+                if len(segCell_file_paths) == 0:
+                    logging.warning("No segCell files found under %s at threshold %.2f", saving_segCell_path,
+                                    threshold_0_semi_surpervised)
+                    continue
 
                 evaluation_configs = []
 
-                mpPool = mp.Pool(processes=min(len(segCell_file_paths), mp.cpu_count() - 10))
-                # mpPool = mp.Pool(processes=3)
+                with mp.Manager() as this_manager:
+                    seg_cell_error_list = this_manager.list()
+                    this_lock = this_manager.Lock()
+                    for segCell_file_path in segCell_file_paths:
+                        embryo_name, time_point = os.path.basename(segCell_file_path).split('_')[:2]
 
-                print(mpPool)
+                        config_tmp = {}
+                        config_tmp['error_saving_list'] = seg_cell_error_list
+                        config_tmp['process_lock'] = this_lock
 
-                # with mp.Manager() as this_manager:
-                this_manager=mp.Manager()
-                seg_cell_error_list=this_manager.list()
-                # seg_cell_error_dict = this_manager.dict()
-                this_lock=this_manager.Lock()
-                for segCell_file_path in segCell_file_paths:
-                    # print(segCell_file_path)
-                    embryo_name, time_point = os.path.basename(segCell_file_path).split('_')[:2]
+                        config_tmp["embryo_name"] = embryo_name
+                        config_tmp['time_point'] = time_point
+                        config_tmp['path_pred_seg_cell'] = segCell_file_path
+                        config_tmp['path_gt_seg_cell'] = os.path.join(
+                            integrated_args.valid_data_dir, "SegCell",
+                            embryo_name + '_' + time_point + "_segCell.nii.gz"
+                        )
 
-                    config_tmp = {}
-                    config_tmp['error_saving_list'] = seg_cell_error_list
-                    config_tmp['process_lock'] = this_lock
+                        evaluation_configs.append(config_tmp)
 
-                    config_tmp["embryo_name"] = embryo_name
-                    config_tmp['time_point'] = time_point
-                    config_tmp['path_pred_seg_cell'] = segCell_file_path
-                    config_tmp['path_gt_seg_cell'] = os.path.join(integrated_args.valid_data_dir, "SegCell",
-                                                                  embryo_name + '_' + time_point + "_segCell.nii.gz")
+                    max_workers = max(1, mp.cpu_count() // 2)
+                    mp_workers = min(len(evaluation_configs), max_workers)
+                    with mp.Pool(processes=mp_workers) as mpPool:
+                        for _, _ in enumerate(mpPool.imap(validate_cell_seg_assembly, evaluation_configs)):
+                            pass
 
-                    evaluation_configs.append(config_tmp)
-                    # print('evaluating segmented cells',evaluation_configs)
-                    #     mpPool.apply(validate_cell_seg_assembly,args=(this_lock,seg_cell_error_dict,config_tmp,))
-                # mpPool.close()
-                # mpPool.join()
-
-                # print(evaluation_configs)
-                # mpPool = this_manager.Pool(min(len(evaluation_configs), mp.cpu_count() - 10))
-                for idx, _ in enumerate(mpPool.imap(validate_cell_seg_assembly, evaluation_configs)):
-                    pass
-                logging.info(str(seg_cell_error_list))
+                    logging.info(str(seg_cell_error_list))
+                    seg_cell_error_list_local = list(seg_cell_error_list)
                 cell_dice_list = []
                 cell_jaccard_list = []
                 cell_hd95_list = []
-                for [embryo_name_tp,err1,err2,err3] in seg_cell_error_list:
+                weight_list = []
+                for [embryo_name_tp,err1,err2,err3] in seg_cell_error_list_local:
                     # segNuc_file = os.path.join(integrated_args.valid_data_dir, "SegNuc", embryo_name_tp + "_segNuc.nii.gz")
                     # nucleus_number_cell = len(np.unique(nib_load(segNuc_file))) - 1
                     nucleus_number_cell=1 # for multiple label objects comparison, the weight is in the average
                     cell_dice_list.append(err1 * nucleus_number_cell)
                     cell_jaccard_list.append(err2 * nucleus_number_cell)
                     cell_hd95_list.append(err3 * nucleus_number_cell)
-                cell_dice = sum(cell_dice_list) / len(seg_cell_error_list)
-                cell_jaccard = sum(cell_jaccard_list) / len(seg_cell_error_list)
-                cell_hd95 = sum(cell_hd95_list) / len(seg_cell_error_list)
+                    weight_list.append(nucleus_number_cell)
+                total_weight = sum(weight_list)
+                if total_weight == 0:
+                    logging.warning("No valid cell metrics at threshold %.2f", threshold_0_semi_surpervised)
+                    continue
+                cell_dice = sum(cell_dice_list) / total_weight
+                cell_jaccard = sum(cell_jaccard_list) / total_weight
+                cell_hd95 = sum(cell_hd95_list) / total_weight
 
                 if best_cell_threshold is None:
                     logging.info(

@@ -53,8 +53,12 @@ def calculate_cell_surface_and_contact_points(config):
 
     # find boundary/points between cells
     start_time = time.time()
+    x_max, y_max, z_max = segmented_arr.shape
     for (x, y, z) in zip(x_bound, y_bound, z_bound):
-        neighbors = segmented_arr[np.ix_(range(x - 1, x + 2), range(y - 1, y + 2), range(z - 1, z + 2))]
+        x_range = range(max(0, x - 1), min(x_max - 1, x + 1) + 1)
+        y_range = range(max(0, y - 1), min(y_max - 1, y + 1) + 1)
+        z_range = range(max(0, z - 1), min(z_max - 1, z + 1) + 1)
+        neighbors = segmented_arr[np.ix_(x_range, y_range, z_range)]
         neighbor_labels = list(np.unique(neighbors))[1:]  # with order
         # print(neighbor_labels)
         # if 0 in neighbor_labels:
@@ -161,17 +165,15 @@ if __name__ == '__main__':
         for file_path in this_embryo_segmented_files:
             # config_tmp['time_point'] = tp
             configs.append([file_path,stat_path])
-        mp_cpu_num = min(len(configs), mp.cpu_count() // 2)
-
-        # mp_cpu_num = min(len(configs), 1)
-
-        mpPool = mp.Pool(mp_cpu_num)
-        print('total ',mp.cpu_count(), 'cpu, we create ', mp_cpu_num)
-        for idx_, _ in enumerate(
-                tqdm(mpPool.imap_unordered(calculate_cell_surface_and_contact_points, configs), total=len(this_embryo_segmented_files),
-                     desc="calculating {} segmentations (contact, surface, volume)".format(embryo_name))):
-            #
-            pass
+        if len(configs) > 0:
+            mp_cpu_num = max(1, min(len(configs), mp.cpu_count() // 2))
+            print('total ', mp.cpu_count(), 'cpu, we create ', mp_cpu_num)
+            with mp.Pool(mp_cpu_num) as mpPool:
+                for _, _ in enumerate(
+                        tqdm(mpPool.imap_unordered(calculate_cell_surface_and_contact_points, configs),
+                             total=len(this_embryo_segmented_files),
+                             desc="calculating {} segmentations (contact, surface, volume)".format(embryo_name))):
+                    pass
         # ===========================================================================================
 
         # ===============================just group them into readable csv===============================

@@ -30,7 +30,7 @@ def combine_division_mp(para):
     this_tp = os.path.basename(predicted_memb_file_path).split('_')[1]
 
     pred_memb_map = nib_load(predicted_memb_file_path)
-    seg_bin = (pred_memb_map > 0.93 * pred_memb_map.max()).astype(np.float)
+    seg_bin = (pred_memb_map > 0.93 * pred_memb_map.max()).astype(float)
 
     annotated_nuc = nib_load(annotated_nuc_file_path)
     nucleus_marker_footprint = skimage.morphology.ball(7 - int(int(this_tp) / 100))
@@ -98,6 +98,7 @@ def running_reassign_cellular_map(para):
     annotated_nuc_arr = ndimage.grey_erosion(annotated_nuc_arr, footprint=nucleus_marker_footprint)
 
     new_cellular_arr = np.zeros(segmented_arr.shape)
+    x_max, y_max, z_max = segmented_arr.shape
     cells_list_this = np.unique(annotated_nuc_arr)[1:]
     mapping_cellular_dict = {}
     dividing_cells = []
@@ -146,18 +147,21 @@ def running_reassign_cellular_map(para):
                     for searching_x in range(5):
                         for searching_y in range(5):
                             for searching_z in range(5):
-                                trying_index1=segmented_arr[x_tmp+searching_x, y_tmp+searching_y, z_tmp+searching_z]
-                                trying_index2=segmented_arr[x_tmp-searching_x, y_tmp-searching_y, z_tmp-searching_z]
+                                candidate_coords = [
+                                    (x_tmp + searching_x, y_tmp + searching_y, z_tmp + searching_z),
+                                    (x_tmp - searching_x, y_tmp - searching_y, z_tmp - searching_z),
+                                ]
 
-                                if trying_index1!=0 and trying_index1 not in mapping_cellular_dict:
-                                    new_cellular_arr[segmented_arr == trying_index1] = cell_index
-                                    mapping_cellular_dict[int(trying_index1)] = int(cell_index)
-                                    is_found = True
-                                    break
-                                if trying_index2!=0 and trying_index2 not in mapping_cellular_dict:
-                                    new_cellular_arr[segmented_arr == trying_index2] = cell_index
-                                    mapping_cellular_dict[int(trying_index2)] = int(cell_index)
-                                    is_found=True
+                                for cx, cy, cz in candidate_coords:
+                                    if not (0 <= cx < x_max and 0 <= cy < y_max and 0 <= cz < z_max):
+                                        continue
+                                    trying_index = segmented_arr[cx, cy, cz]
+                                    if trying_index != 0 and trying_index not in mapping_cellular_dict:
+                                        new_cellular_arr[segmented_arr == trying_index] = cell_index
+                                        mapping_cellular_dict[int(trying_index)] = int(cell_index)
+                                        is_found = True
+                                        break
+                                if is_found:
                                     break
                             else:
                                 continue
@@ -276,16 +280,14 @@ if __name__ == '__main__':
             parameters.append([segmented_cell_file,cell_tree_embryo,annotated_niigz_path,embryo_name,cell2fate,label_name_dict,output_saving_path])
 
             # segment_membrane([embryo_name, file_name, embryo_mask])
-        mp_cpu_num = min(len(parameters), max(mp.cpu_count() // 2,mp.cpu_count()-10))
-        # mp_cpu_num = min(len(parameters), 1)
-
-        print('all cpu process is ', mp.cpu_count(), 'we created ', mp_cpu_num)
-        mpPool = mp.Pool(mp_cpu_num)
-        for _ in tqdm(mpPool.imap_unordered(running_reassign_cellular_map, parameters), total=len(parameters),
-                      desc="{} membrane --> cell, all cpu process is {}, we created {}".format('assign cell label embryo',
-                                                                                               str(mp.cpu_count()),
-                                                                                               str(mp_cpu_num))):
-            pass
+        if len(parameters) > 0:
+            mp_cpu_num = max(1, min(len(parameters), max(mp.cpu_count() // 2, mp.cpu_count() - 10)))
+            print('all cpu process is ', mp.cpu_count(), 'we created ', mp_cpu_num)
+            with mp.Pool(mp_cpu_num) as mpPool:
+                for _ in tqdm(mpPool.imap_unordered(running_reassign_cellular_map, parameters), total=len(parameters),
+                              desc="{} membrane --> cell, all cpu process is {}, we created {}".format(
+                                  'assign cell label embryo', str(mp.cpu_count()), str(mp_cpu_num))):
+                    pass
         # =======================================================================================================
 
         # ========================================combine dividing cells=========================================
@@ -300,15 +302,13 @@ if __name__ == '__main__':
                 [segmented_cell_file, pred_memb_path, annotated_file_path, cell_tree_embryo, name_label_dict, label_name_dict])
 
             # segment_membrane([embryo_name, file_name, embryo_mask])
-        # mp_cpu_num = min(len(parameters_dividing), mp.cpu_count() // 2)
-        mp_cpu_num = min(len(parameters_dividing), 1)
-
-        print('all cpu process is ', mp.cpu_count(), 'we created ', mp_cpu_num)
-        mpPool = mp.Pool(mp_cpu_num)
-        for _ in tqdm(mpPool.imap_unordered(combine_division_mp, parameters_dividing), total=len(parameters_dividing),
-                      desc="{} cell --> dividing cells, all cpu process is {}, we created {}".format(
-                          'assign cell label embryo',
-                          str(mp.cpu_count()),
-                          str(mp_cpu_num))):
-            pass
+        if len(parameters_dividing) > 0:
+            mp_cpu_num = max(1, min(len(parameters_dividing), 1))
+            print('all cpu process is ', mp.cpu_count(), 'we created ', mp_cpu_num)
+            with mp.Pool(mp_cpu_num) as mpPool:
+                for _ in tqdm(mpPool.imap_unordered(combine_division_mp, parameters_dividing),
+                              total=len(parameters_dividing),
+                              desc="{} cell --> dividing cells, all cpu process is {}, we created {}".format(
+                                  'assign cell label embryo', str(mp.cpu_count()), str(mp_cpu_num))):
+                    pass
         # =======================================================================================================

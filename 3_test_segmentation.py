@@ -36,6 +36,25 @@ this_parameters.add_argument('--show_loss_freq', default=5, type=int, help="freq
 ## parse arguments
 integrated_args = this_parameters.parse_args()
 integrated_args = parser_pack.ParserUse(integrated_args.cfg, log="testing").add_args(integrated_args)
+# Backward-compatible config aliases.
+integrated_args.is_predict_membrane = integrated_args.get(
+    'is_predict_membrane',
+    integrated_args.get('is_predict_memb', integrated_args.get('get_memb_bin', False))
+)
+integrated_args.is_get_cell = integrated_args.get(
+    'is_get_cell',
+    integrated_args.get('is_segment_cell', integrated_args.get('get_cell', False))
+)
+integrated_args.workflow_step = integrated_args.get('workflow_step', '3_TEST')
+
+
+def parse_gpu_ids(gpu_arg):
+    if isinstance(gpu_arg, (list, tuple)):
+        return [int(g) for g in gpu_arg]
+    if isinstance(gpu_arg, str):
+        gpu_ids = [int(g.strip()) for g in gpu_arg.split(',') if g.strip()]
+        return gpu_ids or [0]
+    return [int(gpu_arg)]
 
 
 # integrated_args.resume = integrated_args.trained_model
@@ -45,7 +64,10 @@ integrated_args = parser_pack.ParserUse(integrated_args.cfg, log="testing").add_
 #  main program for prediction, run the segmentation and generate all membrane segmentation and cell instance
 # ============================================================================================================
 def main():
-    if integrated_args.get('is_predict_membrane',False):
+    gpu_ids = parse_gpu_ids(integrated_args.gpu)
+    test_data_root = integrated_args.get('test_data_path', integrated_args.get('predict_data_path', None))
+
+    if integrated_args.get('is_predict_membrane', False):
         # =====================================================
         #   set seed for randomization
         # =====================================================
@@ -63,10 +85,10 @@ def main():
         # =====================================================
         Network = getattr(networks, integrated_args.net)  # select the network
         this_model = Network(**integrated_args.net_params)
-        if torch.cuda.device_count() > 1 and len(integrated_args.gpu) > 1:
+        if torch.cuda.device_count() > 1 and len(gpu_ids) > 1:
             print("Using", torch.cuda.device_count(), "GPUs!")
             # Set the device to the first GPU
-            this_gpu_device = torch.device("cuda:0")
+            this_gpu_device = torch.device("cuda:{}".format(gpu_ids[0]))
             # Create a model and move it to the first GPU
             this_network = this_model.to(this_gpu_device)
             # Use DataParallel to wrap the model and use multiple GPUs
@@ -74,7 +96,7 @@ def main():
         else:
             print("Using only one GPU")
             this_gpu_device = torch.device(
-                "cuda:" + str(integrated_args.gpu[0]) if torch.cuda.is_available() else "cpu")
+                "cuda:" + str(gpu_ids[0]) if torch.cuda.is_available() else "cpu")
             this_network = this_model.to(this_gpu_device)
         # ===================================
         # load the trained model
@@ -95,8 +117,10 @@ def main():
         # =============================================================
         #    set data loader
         # =============================================================
+        if test_data_root is None:
+            raise ValueError("Missing test data path. Set `test_data_path` (or legacy `predict_data_path`) in cfg.")
         Dataset = getattr(datasets, integrated_args.dataset_name)
-        testing_dataset = Dataset(root=integrated_args.test_data_path,
+        testing_dataset = Dataset(root=test_data_root,
                                   is_input_nuc_channel=integrated_args.is_input_nuc_channel,
                                   transforms=integrated_args.test_transforms)
         testing_loader = DataLoader(
@@ -130,7 +154,7 @@ def main():
                 # snapsot=visualizer,  # whether keep snap
             )
 
-    if integrated_args.get('is_get_cell',False):
+    if integrated_args.get('is_get_cell', False):
         # read the binary segmentation in segMemb folder and process them
         validate_test_evaluate_membrane2cell(integrated_args)
 
