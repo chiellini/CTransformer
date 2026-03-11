@@ -1,4 +1,5 @@
 import os.path
+import argparse
 import time
 from glob import glob
 import numpy as np
@@ -135,7 +136,20 @@ if __name__ == '__main__':
     # is_generate_fate_wise_gui_data= True # depulicate all raw images and segmented files for ITK-SNAP-CVE software
 
     # =====================calculate volume surface contact=====================================
-    embryo_names = ['170704plc1p1']
+    arg_parser = argparse.ArgumentParser(description="Calculate cell morphology metrics and contact statistics.")
+    arg_parser.add_argument('--embryo_names', type=str, default='170704plc1p1',
+                            help='Comma-separated embryo names.')
+    arg_parser.add_argument('--cell_identity_assigned_path', type=str,
+                            default=r'/home/cimda/INNERDisk1/ZELIN_MEMB_DATA/CTransformer_cellular_map')
+    arg_parser.add_argument('--annotated_root_path', type=str,
+                            default=r'/home/cimda/INNERDisk1/ZELIN_MEMB_DATA/CMap CSahepr 34 packed membrane nucleus')
+    arg_parser.add_argument('--name_dictionary_path', type=str,
+                            default=r'/home/cimda/INNERDisk1/ZELIN_MEMB_DATA/CMap CSahepr 34 packed membrane nucleus/name_dictionary_TUNETr.csv')
+    arg_parser.add_argument('--stat_path', type=str, default='',
+                            help='If empty, use <cell_identity_assigned_path>/Statistics')
+    parsed_args = arg_parser.parse_args()
+
+    embryo_names = [name.strip() for name in parsed_args.embryo_names.split(',') if name.strip()]
     # ['170704plc1p1', '170614plc1p1',
     #             '190314plc1p3', '181210plc1p3', '181210plc1p1', '181210plc1p2',
     #             '200309plc1p1', '200309plc1p2', '200309plc1p3', '200311plc1p1', '200311plc1p3', '200312plc1p2',
@@ -145,12 +159,12 @@ if __name__ == '__main__':
     #             '191108plc1p1', '200109plc1p1', '200113plc1p2', '200113plc1p3', '200322plc1p2', '200323plc1p1',
     #             '200326plc1p3', '200326plc1p4',
     #             '200122plc1lag1ip1', '200122plc1lag1ip2', '200117plc1pop1ip2', '200117plc1pop1ip3']
-    cell_identity_assigned_path = r'/home/cimda/INNERDisk1/ZELIN_MEMB_DATA/CTransformer_cellular_map'
-    annotated_root_path = r'/home/cimda/INNERDisk1/ZELIN_MEMB_DATA/CMap CSahepr 34 packed membrane nucleus'
-    name_dictionary_path = r'/home/cimda/INNERDisk1/ZELIN_MEMB_DATA/CMap CSahepr 34 packed membrane nucleus/name_dictionary_TUNETr.csv'
+    cell_identity_assigned_path = parsed_args.cell_identity_assigned_path
+    annotated_root_path = parsed_args.annotated_root_path
+    name_dictionary_path = parsed_args.name_dictionary_path
     # cell_fate_dictionary = r'/home/cimda/INNERDisk1/ZELIN_MEMB_DATA/CMap CSahepr 34 packed membrane nucleus/CellFate.xls'
 
-    stat_path = os.path.join(cell_identity_assigned_path, 'Statistics')
+    stat_path = parsed_args.stat_path or os.path.join(cell_identity_assigned_path, 'Statistics')
 
     label_name_dict = pd.read_csv(name_dictionary_path, index_col=0).to_dict()['0']
     name_label_dict = {value: key for key, value in label_name_dict.items()}

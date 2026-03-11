@@ -1,4 +1,5 @@
 import os.path
+import argparse
 import skimage.morphology
 import numpy as np
 import pandas as pd
@@ -230,8 +231,22 @@ def running_reassign_cellular_map(para):
 
 
 if __name__ == '__main__':
+    arg_parser = argparse.ArgumentParser(description="Build cell shape map by reassigning cell identities.")
+    arg_parser.add_argument('--embryo_names', type=str, default='170704plc1p1,200113plc1p2',
+                            help='Comma-separated embryo names.')
+    arg_parser.add_argument('--segmented_root_path', type=str,
+                            default=r'/home/cimda/INNERDisk1/ZELIN_MEMB_DATA/111RunningDataset')
+    arg_parser.add_argument('--annotated_root_path', type=str,
+                            default=r'/home/cimda/INNERDisk1/ZELIN_MEMB_DATA/CMap CSahepr 34 packed membrane nucleus')
+    arg_parser.add_argument('--name_dictionary_path', type=str,
+                            default=r'/home/cimda/INNERDisk1/ZELIN_MEMB_DATA/CMap CSahepr 34 packed membrane nucleus/name_dictionary_TUNETr.csv')
+    arg_parser.add_argument('--cell_fate_dictionary', type=str,
+                            default=r'/home/cimda/INNERDisk1/ZELIN_MEMB_DATA/CMap CSahepr 34 packed membrane nucleus/CellFate.xls')
+    arg_parser.add_argument('--output_saving_path', type=str,
+                            default=r'/home/cimda/INNERDisk1/ZELIN_MEMB_DATA/CTransformer_cellular_map')
+    parsed_args = arg_parser.parse_args()
 
-    embryo_names = ['170704plc1p1','200113plc1p2']
+    embryo_names = [name.strip() for name in parsed_args.embryo_names.split(',') if name.strip()]
     # ['170704plc1p1', '170614plc1p1',
     #             '190314plc1p3', '181210plc1p3', '181210plc1p1', '181210plc1p2',
     #             '200309plc1p1', '200309plc1p2', '200309plc1p3', '200311plc1p1', '200311plc1p3', '200312plc1p2',
@@ -241,12 +256,11 @@ if __name__ == '__main__':
     #             '191108plc1p1', '200109plc1p1', '200113plc1p2', '200113plc1p3', '200322plc1p2', '200323plc1p1',
     #             '200326plc1p3', '200326plc1p4',
     #             '200122plc1lag1ip1', '200122plc1lag1ip2', '200117plc1pop1ip2', '200117plc1pop1ip3']
-    segmented_root_path = r'/home/cimda/INNERDisk1/ZELIN_MEMB_DATA/111RunningDataset'
-    annotated_root_path = r'/home/cimda/INNERDisk1/ZELIN_MEMB_DATA/CMap CSahepr 34 packed membrane nucleus'
-    name_dictionary_path = r'/home/cimda/INNERDisk1/ZELIN_MEMB_DATA/CMap CSahepr 34 packed membrane nucleus/name_dictionary_TUNETr.csv'
-    cell_fate_dictionary = r'/home/cimda/INNERDisk1/ZELIN_MEMB_DATA/CMap CSahepr 34 packed membrane nucleus/CellFate.xls'
-
-    output_saving_path = r'/home/cimda/INNERDisk1/ZELIN_MEMB_DATA/CTransformer_cellular_map'
+    segmented_root_path = parsed_args.segmented_root_path
+    annotated_root_path = parsed_args.annotated_root_path
+    name_dictionary_path = parsed_args.name_dictionary_path
+    cell_fate_dictionary = parsed_args.cell_fate_dictionary
+    output_saving_path = parsed_args.output_saving_path
 
     # =============================re assign the cell identity by name dictionary=======================
     # reading cell fate, first arrange other cells then apoptotic cells

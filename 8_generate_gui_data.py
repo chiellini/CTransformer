@@ -1,4 +1,5 @@
 import os.path
+import argparse
 # import time
 # from glob import glob
 # import numpy as np
@@ -12,19 +13,50 @@ from lineage_gui_utils.generate_gui import generate_cell_wise_gui_data, generate
 # from lineage_gui_utils.save_nuc_loc import save_the_morphological_and_nuc_location_file
 from utils.data_io import move_file
 
+
+def str2bool(value):
+    if isinstance(value, bool):
+        return value
+    value = value.strip().lower()
+    if value in ('true', '1', 'yes', 'y'):
+        return True
+    if value in ('false', '0', 'no', 'n'):
+        return False
+    raise argparse.ArgumentTypeError("Boolean value expected.")
+
+
 if __name__ == '__main__':
-    is_generate_cell_wise_gui_data = False  # depulicate all raw images and segmented files for ITK-SNAP-CVE software
-    is_generate_fate_wise_gui_data = True  # depulicate all raw images and segmented files for ITK-SNAP-CVE software
+    arg_parser = argparse.ArgumentParser(description="Generate GUI-ready data (cell-wise/fate-wise).")
+    arg_parser.add_argument('--is_generate_cell_wise_gui_data', type=str2bool, default=False)
+    arg_parser.add_argument('--is_generate_fate_wise_gui_data', type=str2bool, default=True)
+    arg_parser.add_argument('--embryo_names', type=str, default='200113plc1p2',
+                            help='Comma-separated embryo names.')
+    arg_parser.add_argument('--cell_identity_assigned_path', type=str,
+                            default=r'/home/cimda/INNERDisk1/ZELIN_MEMB_DATA/CTransformer_cellular_map')
+    arg_parser.add_argument('--raw_3d_data_root', type=str,
+                            default=r'/home/cimda/INNERDisk1/ZELIN_MEMB_DATA/CMap CSahepr 34 packed membrane nucleus')
+    arg_parser.add_argument('--name_dictionary_path', type=str,
+                            default=r'/home/cimda/INNERDisk1/ZELIN_MEMB_DATA/CMap CSahepr 34 packed membrane nucleus/name_dictionary_TUNETr.csv')
+    arg_parser.add_argument('--save_cell_wise_gui_folder', type=str,
+                            default=r'/home/cimda/INNERDisk1/ZELIN_MEMB_DATA/testing_gui_folder')
+    arg_parser.add_argument('--cell_fate_dictionary', type=str,
+                            default=r'/home/cimda/INNERDisk1/ZELIN_MEMB_DATA/CMap CSahepr 34 packed membrane nucleus/CellFate.xls')
+    arg_parser.add_argument('--to_save_fate_wise_gui_folder', type=str,
+                            default=r'/home/cimda/INNERDisk1/ZELIN_MEMB_DATA/testing_fate_wise_gui_data')
+    parsed_args = arg_parser.parse_args()
+
+    is_generate_cell_wise_gui_data = parsed_args.is_generate_cell_wise_gui_data
+    is_generate_fate_wise_gui_data = parsed_args.is_generate_fate_wise_gui_data
 
     # =====================calculate volume surface contact=====================================
-    embryo_names = ['200113plc1p2']
+    embryo_names = [name.strip() for name in parsed_args.embryo_names.split(',') if name.strip()]
 
-    cell_identity_assigned_path = r'/home/cimda/INNERDisk1/ZELIN_MEMB_DATA/CTransformer_cellular_map'
-    raw_3d_data_root = r'/home/cimda/INNERDisk1/ZELIN_MEMB_DATA/CMap CSahepr 34 packed membrane nucleus'
-    name_dictionary_path = r'/home/cimda/INNERDisk1/ZELIN_MEMB_DATA/CMap CSahepr 34 packed membrane nucleus/name_dictionary_TUNETr.csv'
-    save_cell_wise_gui_folder = r'/home/cimda/INNERDisk1/ZELIN_MEMB_DATA/testing_gui_folder'
+    cell_identity_assigned_path = parsed_args.cell_identity_assigned_path
+    raw_3d_data_root = parsed_args.raw_3d_data_root
+    name_dictionary_path = parsed_args.name_dictionary_path
+    save_cell_wise_gui_folder = parsed_args.save_cell_wise_gui_folder
     move_file(name_dictionary_path, save_cell_wise_gui_folder + "/name_dictionary.csv")
-    cell_fate_dictionary = r'/home/cimda/INNERDisk1/ZELIN_MEMB_DATA/CMap CSahepr 34 packed membrane nucleus/CellFate.xls'
+    cell_fate_dictionary = parsed_args.cell_fate_dictionary
 
     # stat_path = os.path.join(cell_identity_assigned_path, 'Statistics')
 
@@ -40,7 +72,7 @@ if __name__ == '__main__':
             generate_cell_wise_gui_data(raw_image_folder, segmented_cell_folder, stat_data_folder,
                                         save_cell_wise_gui_folder, embryo_name, name_dictionary_path, cd_file_path)
 
-    to_save_fate_wise_gui_folder = r"/home/cimda/INNERDisk1/ZELIN_MEMB_DATA/testing_fate_wise_gui_data"
+    to_save_fate_wise_gui_folder = parsed_args.to_save_fate_wise_gui_folder
     # cell_wise_gui_data_folder = r'./middle_output/GUIDataCellWise'
 
     if is_generate_fate_wise_gui_data:

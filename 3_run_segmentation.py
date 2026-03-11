@@ -53,7 +53,10 @@ def parse_gpu_ids(gpu_arg):
     if isinstance(gpu_arg, (list, tuple)):
         return [int(g) for g in gpu_arg]
     if isinstance(gpu_arg, str):
-        gpu_ids = [int(g.strip()) for g in gpu_arg.split(',') if g.strip()]
+        gpu_str = gpu_arg.strip()
+        if gpu_str.startswith('[') and gpu_str.endswith(']'):
+            gpu_str = gpu_str[1:-1]
+        gpu_ids = [int(g.strip()) for g in gpu_str.split(',') if g.strip()]
         return gpu_ids or [0]
     return [int(gpu_arg)]
 

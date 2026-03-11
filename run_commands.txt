@@ -1,0 +1,108 @@
+# CTransformer run commands (PowerShell/Linux shell style)
+# Update paths in commands marked with <...> before running.
+
+# -------------------------------------------------------------------
+# 0) Environment
+# -------------------------------------------------------------------
+conda activate CellUNetr
+
+# Optional sanity check after code updates
+python -m compileall -f 1_train_segmentation.py 1_4D_train_segmentation.py 2_5_validate_segmentation.py 3_test_segmentation.py 3_run_segmentation.py 4_train_topologically.py 4_semi_train_segmentation.py 5_validate_semi_supervised_topologically.py 6_build_cell_shape_map.py 7_cell_morphological_analysis.py 8_generate_gui_data.py
+
+# -------------------------------------------------------------------
+# 1) Training
+# -------------------------------------------------------------------
+# Baseline 3DUNet training
+python 1_train_segmentation.py -cfg para_config/1_3DUNet_TRAIN.yaml -gpu 0 --logging_suffix train_3dunet
+
+# 4D training example
+python 1_4D_train_segmentation.py -cfg para_config/1_UNETR_TRAIN.yaml -gpu 0 --logging_suffix train_4d
+
+# Topology-constrained training
+python 4_train_topologically.py -cfg para_config/1_1_TUNETr_Topologically_TRAIN.yaml --logging_suffix topo_train -gpu 0
+
+# Semi-supervised training
+python 4_semi_train_segmentation.py -cfg para_config/4_TUNETr_Semisupervised_TRAIN_sTUNETr.yaml -gpu 0 --logging_suffix semi_train
+
+# -------------------------------------------------------------------
+# 2) Validation / Evaluation
+# -------------------------------------------------------------------
+# Standard validation
+python 2_5_validate_segmentation.py -cfg para_config/2_TUNETr_VALIDATE.yaml -gpu 0 --logging_suffix validate_tunetr
+
+# Semi-supervised topology validation
+python 5_validate_semi_supervised_topologically.py -cfg para_config/5_Semi_Supervised_Topologically_Validate.yaml -gpu 0 --logging_suffix topo_validate
+
+# -------------------------------------------------------------------
+# 3) Inference
+# -------------------------------------------------------------------
+# Test-set inference
+python 3_test_segmentation.py -cfg para_config/3_TUNETr_test.yaml -gpu 0
+
+# Running-set inference
+python 3_run_segmentation.py -cfg para_config/3_TUNETr_running_iTUNETr.yaml -gpu 0
+
+# -------------------------------------------------------------------
+# 4) Post-processing and quantification (non-app)
+# -------------------------------------------------------------------
+python 6_build_cell_shape_map.py ^
+  --embryo_names 170704plc1p1,200113plc1p2 ^
+  --segmented_root_path <ABS_PATH_TO_RUNNING_DATASET_ROOT> ^
+  --annotated_root_path <ABS_PATH_TO_ANNOTATED_ROOT> ^
+  --name_dictionary_path <ABS_PATH_TO_name_dictionary_TUNETr.csv> ^
+  --cell_fate_dictionary <ABS_PATH_TO_CellFate.xls> ^
+  --output_saving_path <ABS_PATH_TO_OUTPUT_CELLULAR_MAP>
+
+python 7_cell_morphological_analysis.py ^
+  --embryo_names 170704plc1p1 ^
+  --cell_identity_assigned_path <ABS_PATH_TO_OUTPUT_CELLULAR_MAP> ^
+  --annotated_root_path <ABS_PATH_TO_ANNOTATED_ROOT> ^
+  --name_dictionary_path <ABS_PATH_TO_name_dictionary_TUNETr.csv>
+
+python 8_generate_gui_data.py ^
+  --is_generate_cell_wise_gui_data true ^
+  --is_generate_fate_wise_gui_data true ^
+  --embryo_names 200113plc1p2 ^
+  --cell_identity_assigned_path <ABS_PATH_TO_OUTPUT_CELLULAR_MAP> ^
+  --raw_3d_data_root <ABS_PATH_TO_RAW_DATA_ROOT> ^
+  --name_dictionary_path <ABS_PATH_TO_name_dictionary_TUNETr.csv> ^
+  --save_cell_wise_gui_folder <ABS_PATH_TO_SAVE_CELL_WISE_GUI> ^
+  --cell_fate_dictionary <ABS_PATH_TO_CellFate.xls> ^
+  --to_save_fate_wise_gui_folder <ABS_PATH_TO_SAVE_FATE_WISE_GUI>
+
+# -------------------------------------------------------------------
+# 5) App-format post-processing and GUI data
+# -------------------------------------------------------------------
+python 6_build_cell_shape_map_for_app.py ^
+  --embryo_names 181210plc1p1 ^
+  --segmentation_method_name TUNETr ^
+  --segmented_root_path <ABS_PATH_TO_CellAppData_SegStack> ^
+  --with_nucleus_prompting_middle_path with_nucleus ^
+  --name_dictionary_path <ABS_PATH_TO_CellAppData_name_dictionary.csv> ^
+  --cell_fate_dictionary <ABS_PATH_TO_CellAppData_CellFate.xls> ^
+  --CDfile_root_path <ABS_PATH_TO_CellAppData_CDfiles> ^
+  --output_saving_middle_path SegCellUnified
+
+python 7_cell_morphological_analysis_for_app.py ^
+  --embryo_names 181210plc1p1 ^
+  --cell_identity_assigned_path <ABS_PATH_TO_CellAppData_SegStack> ^
+  --name_dictionary_path <ABS_PATH_TO_CellAppData_name_dictionary.csv> ^
+  --method_name TUNETr
+
+python 8_generate_gui_data_for_app.py ^
+  --is_generate_cell_wise_gui_data true ^
+  --is_generate_fate_wise_gui_data true ^
+  --embryo_names 181210plc1p1 ^
+  --method_name TUNETr ^
+  --app_running_data_path <ABS_PATH_TO_CellAppData> ^
+  --cell_fate_dictionary <ABS_PATH_TO_CellAppData_CellFate.xls> ^
+  --name_dictionary_path <ABS_PATH_TO_CellAppData_name_dictionary.csv> ^
+  --save_cell_wise_gui_folder <ABS_PATH_TO_SAVE_APP_CELL_WISE_GUI> ^
+  --to_save_fate_wise_gui_folder <ABS_PATH_TO_SAVE_APP_FATE_WISE_GUI>
+
+# -------------------------------------------------------------------
+# Notes
+# -------------------------------------------------------------------
+# 1) For Linux/macOS shell, replace line-continuation "^" with "\".
+# 2) GPU arg accepts: -gpu 0, -gpu 0,1, or -gpu [0,1].
+# 3) If a yaml already defines paths, prefer editing yaml instead of long CLI paths.

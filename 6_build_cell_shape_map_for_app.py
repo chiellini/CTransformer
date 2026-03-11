@@ -1,4 +1,5 @@
 import os.path
+import argparse
 import skimage.morphology
 import numpy as np
 import pandas as pd
@@ -236,8 +237,19 @@ def running_reassign_cellular_map(para):
 
 
 if __name__ == '__main__':
+    arg_parser = argparse.ArgumentParser(description="Build app-format cell shape map by reassigning cell identities.")
+    arg_parser.add_argument('--embryo_names', type=str, default='181210plc1p1',
+                            help='Comma-separated embryo names.')
+    arg_parser.add_argument('--segmentation_method_name', type=str, default='TUNETr')
+    arg_parser.add_argument('--segmented_root_path', type=str, default=r'/home/cimda/zelinli/CellAppData/SegStack')
+    arg_parser.add_argument('--with_nucleus_prompting_middle_path', type=str, default='with_nucleus')
+    arg_parser.add_argument('--name_dictionary_path', type=str, default=r'/home/cimda/zelinli/CellAppData/name_dictionary.csv')
+    arg_parser.add_argument('--cell_fate_dictionary', type=str, default=r'/home/cimda/zelinli/CellAppData/CellFate.xls')
+    arg_parser.add_argument('--CDfile_root_path', type=str, default=r'/home/cimda/zelinli/CellAppData/CDfiles')
+    arg_parser.add_argument('--output_saving_middle_path', type=str, default='SegCellUnified')
+    parsed_args = arg_parser.parse_args()
 
-    embryo_names = ['181210plc1p1']
+    embryo_names = [name.strip() for name in parsed_args.embryo_names.split(',') if name.strip()]
     # ['170704plc1p1', '170614plc1p1',
     #             '190314plc1p3', '181210plc1p3', '181210plc1p1', '181210plc1p2',
     #             '200309plc1p1', '200309plc1p2', '200309plc1p3', '200311plc1p1', '200311plc1p3', '200312plc1p2',
@@ -247,15 +259,14 @@ if __name__ == '__main__':
     #             '191108plc1p1', '200109plc1p1', '200113plc1p2', '200113plc1p3', '200322plc1p2', '200323plc1p1',
     #             '200326plc1p3', '200326plc1p4',
     #             '200122plc1lag1ip1', '200122plc1lag1ip2', '200117plc1pop1ip2', '200117plc1pop1ip3']
-    segmentation_method_name = 'TUNETr'
-    segmented_root_path = r'/home/cimda/zelinli/CellAppData/SegStack'
-    with_nucleus_prompting_middle_path='with_nucleus'
+    segmentation_method_name = parsed_args.segmentation_method_name
+    segmented_root_path = parsed_args.segmented_root_path
+    with_nucleus_prompting_middle_path = parsed_args.with_nucleus_prompting_middle_path
     # annotated_root_path = r'/home/cimda/zelinli/CellAppData/SegStack'
-    name_dictionary_path = r'/home/cimda/zelinli/CellAppData/name_dictionary.csv'
-    cell_fate_dictionary = r'/home/cimda/zelinli/CellAppData/CellFate.xls'
-    CDfile_root_path=r'/home/cimda/zelinli/CellAppData/CDfiles'
-
-    output_saving_middle_path = r'SegCellUnified'
+    name_dictionary_path = parsed_args.name_dictionary_path
+    cell_fate_dictionary = parsed_args.cell_fate_dictionary
+    CDfile_root_path = parsed_args.CDfile_root_path
+    output_saving_middle_path = parsed_args.output_saving_middle_path
 
     # =============================re assign the cell identity by name dictionary=======================
     # reading cell fate, first arrange other cells then apoptotic cells

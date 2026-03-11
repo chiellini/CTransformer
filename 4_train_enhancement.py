@@ -64,6 +64,18 @@ if integrated_args.get('is_connect_visdom',False) and (integrated_args.show_imag
 
 # print("git远程修改 test1 by zhuzhen ")
 
+
+def parse_gpu_ids(gpu_arg):
+    if isinstance(gpu_arg, (list, tuple)):
+        return [int(g) for g in gpu_arg]
+    if isinstance(gpu_arg, str):
+        gpu_str = gpu_arg.strip()
+        if gpu_str.startswith('[') and gpu_str.endswith(']'):
+            gpu_str = gpu_str[1:-1]
+        gpu_ids = [int(g.strip()) for g in gpu_str.split(',') if g.strip()]
+        return gpu_ids or [0]
+    return [int(gpu_arg)]
+
 def main():
     # =====================================================
     #   set seed for randomization
@@ -77,18 +89,19 @@ def main():
     #  construct network
     # =====================================================
     Network = getattr(networks, integrated_args.net)
+    gpu_ids = parse_gpu_ids(integrated_args.gpu)
     this_model = Network(**integrated_args.net_params)
-    if torch.cuda.device_count() > 1 and len(integrated_args.gpu) > 1:
+    if torch.cuda.device_count() > 1 and len(gpu_ids) > 1:
         print("Using", torch.cuda.device_count(), "GPUs!")
         # Set the device to the first GPU
-        device = torch.device("cuda:0")
+        device = torch.device("cuda:{}".format(gpu_ids[0]))
         # Create a model and move it to the first GPU
         this_network = this_model.to(device)
         # Use DataParallel to wrap the model and use multiple GPUs
         this_network = torch.nn.DataParallel(this_network)
     else:
         print("Using only one GPU")
-        device = torch.device("cuda:" + str(integrated_args.gpu[0]) if torch.cuda.is_available() else "cpu")
+        device = torch.device("cuda:" + str(gpu_ids[0]) if torch.cuda.is_available() else "cpu")
         this_network = this_model.to(device)
     this_optimizer = getattr(torch.optim, integrated_args.opt)(this_network.parameters(), **integrated_args.opt_params)
 
