@@ -3,6 +3,10 @@ DataSource/
 logs/
 .idea/
 ckpts/
+test_output_*/
+*.pth
+*.pt
+*.ckpt
 *.zip
 Untitled*
 

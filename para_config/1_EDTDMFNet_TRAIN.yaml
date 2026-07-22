@@ -1,0 +1,45 @@
+# =================================
+# Parameters for training EDTDMFNet (dual-encoder DMFNet from CMap-master)
+# Equivalent to MDFNetBin in CellAtlas; CMap naming preserved for compatibility.
+# =================================
+train_data_dir: ./DataSource/TrainingandEvaluation/training
+
+net: EDTDMFNet
+net_params:
+  in_channels: 2
+  n_first: 32
+  conv_channels: 64
+  groups: 16
+  norm: in
+  out_class: 1
+criterion: torch_mse_log_loss
+
+dataset_name: NiigzTrainDataset
+seed: 1024
+batch_size: 2
+
+num_epochs: 5000
+
+show_image_freq: 10
+show_loss_freq: 10
+
+valid_save_freq: 100
+is_connect_visdom: False
+
+start_iter: 0
+opt: Adam
+opt_params:
+  lr: 5e-3
+  weight_decay: 1e-5
+  amsgrad: true
+workers: 8
+is_input_nuc_channel: True
+
+mem_edt_threshold: 9
+train_transforms:
+  Compose([
+    RandCrop((128,128,128)),
+    RandomIntensityChange([0.1, 0.1]),
+    RandomFlip(0),
+    NumpyType((np.float32, np.float32, np.float32, np.float32))
+    ])

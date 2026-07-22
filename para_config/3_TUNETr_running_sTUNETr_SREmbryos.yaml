@@ -1,0 +1,47 @@
+# =================================
+# Parameters for prediction (Paras for training will be preserved)
+# SR-specific config to avoid overwriting RunningDataset outputs.
+# =================================
+workflow_step: 3_RUN
+net: SwinUNETR #  Network used for training.
+net_params: # network parameters - import
+  img_size: (128,128,128)
+  in_channels: 2 # MRI have 4, now we are using raw_memb, raw_nuc, waiting pixel_to_nuc_dis
+  feature_size: 48
+  out_channels: 1
+is_input_nuc_channel: True
+
+running_embryo_names:  ['170704plc1p1','170614plc1p1']
+
+dataset_name: NiigzRunDataset
+trained_model: ./ckpts/sTUNETr_1_20240203/model_epoch_1000_edt6_sTUNETr.pth
+seed: 1024
+
+
+# Data parameters (SR-only input and output)
+run_data_path: ./DataSource/SREmbryos
+output_data_path: /home/cimda/INNERDisk1/ZELIN_MEMB_DATA/SREmbryos
+sr_z_downsample_factor: 4
+#prediction_save_path: ./OutputData/
+run_transforms: # for testing
+  Compose([
+    Resize((256, 384, 224)),
+    NumpyType((np.float32, np.float32, np.float32, np.float32))
+    ])
+
+# =================================
+# Parameters for Cell Instance Segmentation
+# =================================
+#valid_data_dir: ./DataSource/TrainingandEvaluation/evaluation
+is_predict_memb: True
+is_segment_cell: True
+
+# nuc labelld and nuc segmented together
+is_nuc_labelled: True
+is_nuc_predicted: False
+is_nuc_predicted_and_localmin: False # use the nuc segmentation prediction
+
+# Explicit fallback where AnnotatedNuc/SegNuc can be found for SR runs
+fallback_nuc_data_path: ./DataSource/RunningDataset
+
+mem_edt_threshold: 9

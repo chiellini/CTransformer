@@ -15,6 +15,28 @@ from .transforms import Compose, RandCrop, RandomFlip, NumpyType, RandomRotation
 from .augmentations import contour_distance, contour_distance_for_nuc_and_mem
 
 
+def _filter_run_paths_by_timepoint(paths, timepoints=None, timepoint_min=None, timepoint_max=None):
+    selected_timepoints = None
+    if timepoints is not None:
+        selected_timepoints = {int(timepoint) for timepoint in timepoints}
+
+    filtered_paths = []
+    for path in paths:
+        stack_name = os.path.basename(path).split(".")[0]
+        parts = stack_name.split('_')
+        if len(parts) < 2 or not parts[1].isdigit():
+            continue
+        timepoint = int(parts[1])
+        if selected_timepoints is not None and timepoint not in selected_timepoints:
+            continue
+        if timepoint_min is not None and timepoint < int(timepoint_min):
+            continue
+        if timepoint_max is not None and timepoint > int(timepoint_max):
+            continue
+        filtered_paths.append(path)
+    return filtered_paths
+
+
 # =======================================
 #  Import membrane datasets for testing
 # =======================================
@@ -25,7 +47,10 @@ class NiigzRunDataset(Dataset):
 
     def __init__(self, embryo_names, root="./DataSource/RunningDataset",
                  is_input_nuc_channel=False,
-                 transforms=None, suffix="*.nii.gz"):
+                 transforms=None, suffix="*.nii.gz",
+                 timepoints=None,
+                 timepoint_min=None,
+                 timepoint_max=None):
         """
 
         :param embryo_names:
@@ -38,6 +63,13 @@ class NiigzRunDataset(Dataset):
         """
         self.data_root=root
         self.paths_memb= get_membrane_file_list(root, embryo_names, suffix=suffix)
+        if timepoints is not None or timepoint_min is not None or timepoint_max is not None:
+            self.paths_memb = _filter_run_paths_by_timepoint(
+                self.paths_memb,
+                timepoints=timepoints,
+                timepoint_min=timepoint_min,
+                timepoint_max=timepoint_max,
+            )
         # print(self.paths)
         self.embryo_tp_names = [os.path.basename(path).split(".")[0] for path in self.paths_memb]
         self.is_input_nuc_channel = is_input_nuc_channel
@@ -52,8 +84,18 @@ class NiigzRunDataset(Dataset):
         embryo_name,tp_this=stack_name.split('_')[:2]
         nuc_stack_path = os.path.join(self.data_root, embryo_name, 'RawNuc', '{}_{}_rawNuc.nii.gz'.format(embryo_name,tp_this))
         print(stack_name,self.paths_memb[item],nuc_stack_path)
-        raw_memb_nii_arr = nib.load(self.paths_memb[item]).get_fdata()
-        raw_nuc_nii_arr = nib.load(nuc_stack_path).get_fdata()
+
+        # Load files with error handling - skip corrupted files instead of crashing
+        try:
+            raw_memb_nii_arr = nib.load(self.paths_memb[item]).get_fdata()
+            raw_nuc_nii_arr = nib.load(nuc_stack_path).get_fdata()
+        except Exception as e:
+            print(f"\n⚠ ERROR loading file: {e}")
+            print(f"  Skipping {stack_name} and continuing...")
+            # Return placeholder data that will be skipped in prediction loop
+            # Use small dummy tensor to avoid memory issues
+            dummy = torch.zeros(2, 64, 64, 64)
+            return dummy, torch.tensor([0, 0, 0])  # Signal to skip
 
         if self.is_input_nuc_channel:
             # todo: use different edt_threshold for raw mem, seg mem, and seg nuc?
@@ -67,6 +109,8 @@ class NiigzRunDataset(Dataset):
             return x_raw_image, raw_memb_nii_arr.shape
         elif not self.is_input_nuc_channel:
             raw_memb = self.transforms([raw_memb_nii_arr], stack_name)
+            if isinstance(raw_memb, list):
+                raw_memb = raw_memb[0]
             raw_memb = self.volume2tensor(raw_memb, add_channel=True, dim_order=[2, 0, 1])
             return raw_memb, raw_memb_nii_arr.shape
 
@@ -117,7 +161,10 @@ class Niigz4DRunDataset(Dataset):
 
     def __init__(self, embryo_names, root="./DataSource/RunningDataset",
                  is_input_nuc_channel=False,
-                 transforms=None, suffix="*.nii.gz"):
+                 transforms=None, suffix="*.nii.gz",
+                 timepoints=None,
+                 timepoint_min=None,
+                 timepoint_max=None):
         """
 
         :param embryo_names:
@@ -130,6 +177,13 @@ class Niigz4DRunDataset(Dataset):
         """
         self.raw_images_data_root=root
         self.paths_memb= get_membrane_file_list(root, embryo_names, suffix=suffix)
+        if timepoints is not None or timepoint_min is not None or timepoint_max is not None:
+            self.paths_memb = _filter_run_paths_by_timepoint(
+                self.paths_memb,
+                timepoints=timepoints,
+                timepoint_min=timepoint_min,
+                timepoint_max=timepoint_max,
+            )
         # print(self.paths)
         self.embryo_tp_names = [os.path.basename(path).split(".")[0] for path in self.paths_memb]
         self.is_input_nuc_channel = is_input_nuc_channel

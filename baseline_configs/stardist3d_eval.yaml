@@ -1,0 +1,10 @@
+name: stardist3d_eval_draft
+status: prepared_no_local_predictions
+seed: 1024
+input_root: DataSource/TrainingandEvaluation/evaluation
+normalization:
+  type: percentile
+  lower: 1.0
+  upper: 99.8
+output_dir: OutputData/StarDist3D_validating
+blocker: No StarDist3D checkpoint/predictions found locally.

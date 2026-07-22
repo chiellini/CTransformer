@@ -1,0 +1,28 @@
+workflow_step: 3_RUN
+net: SwinUNETR
+net_params:
+  img_size: (128,128,128)
+  in_channels: 2
+  feature_size: 48
+  out_channels: 1
+is_input_nuc_channel: True
+
+running_embryo_names:
+  - 170704plc1p1
+
+dataset_name: NiigzRunDataset
+trained_model: ./ckpts/iTUNETr_1_20231128/model_topoloss_6000_best_iTUNETr.pth
+seed: 1024
+
+run_data_path: ./DataSource/RunningDataset
+output_data_path: ./test_output_170704
+run_transforms:
+  Compose([
+    Resize((256, 384, 224)),
+    NumpyType((np.float32, np.float32)),
+    ])
+
+is_predict_memb: True
+is_segment_cell: True
+is_nuc_labelled: True
+mem_edt_threshold: 9

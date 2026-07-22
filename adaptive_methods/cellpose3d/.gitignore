@@ -1,0 +1,5 @@
+__pycache__/
+*.pyc
+results/
+prepared_cellatlas_quick/train/
+prepared_cellatlas_quick/val/

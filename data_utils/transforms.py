@@ -4,6 +4,7 @@
 # import dependency library
 import random
 import collections
+import collections.abc
 import torch
 import numpy as np
 from scipy import ndimage
@@ -40,7 +41,7 @@ class Base(object):
             assert len(shape) == 3, "only support 3-dim data"
             self.sample(*shape)
 
-        if isinstance(image_list, collections.Sequence): # raw_mem, labeled_mem, labeled_nuc
+        if isinstance(image_list, collections.abc.Sequence): # raw_mem, labeled_mem, labeled_nuc
             return [self.tf(x, image_name,k) for k, x in enumerate(image_list)]
         else:
             return self.tf(image_list,image_name)
@@ -313,7 +314,7 @@ class Resize(Base):
 class RandSelect(Base):
     def __init__(self, prob=0.5, tf=None):
         self.prob = prob
-        self.ops = tf if isinstance(tf, collections.Sequence) else (tf, )
+        self.ops = tf if isinstance(tf, collections.abc.Sequence) else (tf, )
         self.buff = None
 
     def sample(self, *shape):
@@ -399,7 +400,7 @@ class Compose(Base):
     """
     def __init__(self, ops):
         print('Composing transformation init')
-        if not isinstance(ops, collections.Sequence):
+        if not isinstance(ops, collections.abc.Sequence):
             ops = ops,
         self.ops = ops
 

@@ -1,0 +1,41 @@
+# Cellpose3D backup source for adaptive SegMemb selection.
+# Produces native SegCell outputs and pseudo-SegMemb boundary maps so the
+# existing adaptive scorer can include Cellpose3D as an optional candidate.
+workflow_step: 3_RUN
+method: Cellpose3D
+
+running_embryo_names:
+  - 260504pie1plc1p1
+  - 260504pie1plc1p2
+  - 260504pie1plc1p3
+  - 260520plc1lin12p1
+  - 260520plc1lin12p2
+  - 260520plc1lin12p3
+
+run_data_path: ./DataSource/RunningDataset
+output_data_path: ./OutputData/RunningDataset_new6_Adaptive5SegMemb_Cellpose3DBackup/_adaptive_sources/cellpose3d
+
+cellpose3d_root: ./adaptive_methods/cellpose3d
+checkpoint: ./adaptive_methods/cellpose3d/epoch=999.ckpt
+raw_pattern: "*_rawMemb.nii.gz"
+
+patch_size: [64, 128, 128]
+stride: [48, 96, 96]
+fg_thresh: 0.5
+flow_thresh: 0.8
+fg_overlap_thresh: 0.5
+convexity_thresh: 0.1
+min_diam: 5
+max_diam: 100
+niter: 100
+smoothing_var: 1
+step_size: 1
+
+skip_existing: True
+skip_existing_standard_outputs: True
+no_cache_maps: False
+pseudo_segmemb_value: 256
+pseudo_segmemb_dilation: 1
+
+run_timepoint_min:
+run_timepoint_max:

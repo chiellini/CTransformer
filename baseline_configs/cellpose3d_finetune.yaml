@@ -1,0 +1,29 @@
+name: cellpose3d_finetune_reproducible_draft
+status: prepared_not_launched
+seed: 1024
+train_root: DataSource/TrainingandEvaluation/training
+forbidden_eval_roots:
+- DataSource/TrainingandEvaluation/evaluation
+input_channels:
+- RawMemb
+label_channels:
+- SegCell
+normalization:
+  type: percentile
+  lower: 1.0
+  upper: 99.8
+axis_order:
+  source: ZYX
+  target: ZYX
+voxel_spacing_policy: read_nifti_header_and_resample_only_in_memory
+output_dir: OutputData/Cellpose3D_finetune_revision_draft
+max_epochs: 100
+batch_size: 1
+learning_rate: 0.0002
+early_stopping:
+  metric: validation_dice
+  patience: 10
+command_draft: cellpose --train --use_gpu --chan 0 --dir <prepared_train_dir> --test_dir
+  <heldout_validation_dir> --pretrained_model cyto3
+blocker: Requires explicit approval before training and a held-out non-evaluation
+  validation split.

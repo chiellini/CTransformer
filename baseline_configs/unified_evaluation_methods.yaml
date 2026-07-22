@@ -1,0 +1,127 @@
+revision_scope: generality_evidence_only
+forbidden_operations:
+- modify_raw_data
+- train_on_evaluation_embryos
+- overwrite_existing_checkpoints
+- change_dataset_splits_without_approval
+- launch_unbounded_hyperparameter_sweep
+metrics:
+- dice
+- jaccard
+- hd
+- hd95
+long_format_key:
+- method
+- target
+- volume_id
+- metric
+evaluation_split: DataSource/TrainingandEvaluation/evaluation
+method_registry:
+- method: CTransformer_iTUNETr
+  requested_method: CTransformer
+  output_dir: OutputData/iTUNETr_validating
+  config: para_config/3_TUNETr_running_iTUNETr.yaml
+  checkpoint: ckpts/iTUNETr_1_20231128/model_topoloss_6000_best_iTUNETr.pth
+  status: available_predictions
+  notes: CTransformer family result with iTUNETr checkpoint.
+- method: CTransformer_sTUNETr_self_seeding
+  requested_method: CTransformer
+  output_dir: OutputData/SelfSeeding_sTUNETr_validating
+  config: para_config/3_TUNETr_running_sTUNETr.yaml
+  checkpoint: ckpts/sTUNETr_1_20240203/model_epoch_1000_edt6_sTUNETr.pth
+  status: available_predictions
+  notes: Self-seeding sTUNETr validation output.
+- method: CTransformer_pred_nucleus
+  requested_method: CTransformer
+  output_dir: OutputData/PredNuc_TUNETr_validating
+  config: para_config/3_TUNETr_running_sTUNETr.yaml
+  checkpoint: ckpts/sTUNETr_1_20240203/model_epoch_1000_edt6_sTUNETr.pth
+  status: available_predictions
+  notes: CTransformer variant using predicted nuclei.
+- method: CTransformer_pred_nucleus_localmin
+  requested_method: CTransformer
+  output_dir: OutputData/PredNucandLocalmin_validating
+  config: para_config/3_TUNETr_running_sTUNETr.yaml
+  checkpoint: ckpts/sTUNETr_1_20240203/model_epoch_1000_edt6_sTUNETr.pth
+  status: available_predictions
+  notes: CTransformer variant using predicted nuclei and local minima.
+- method: CTransformer_gt_nucleus
+  requested_method: CTransformer
+  output_dir: OutputData/GTNuc_sTUNETr_validating
+  config: para_config/3_TUNETr_running_sTUNETr.yaml
+  checkpoint: ckpts/sTUNETr_1_20240203/model_epoch_1000_edt6_sTUNETr.pth
+  status: available_predictions
+  notes: Upper-bound variant using ground-truth nucleus markers; keep separate from
+    deployable method.
+- method: CTransformer_without_nucleus
+  requested_method: CTransformer
+  output_dir: OutputData/TUNETr_without_nucleus_validating
+  config: para_config/3_TUNETr_running_new6.yaml
+  checkpoint: ckpts/sTUNETr_1_20240203/model_epoch_960_edt9_sTUNETr.pth
+  status: available_predictions
+  notes: One-channel membrane-only CTransformer variant.
+- method: 3DUNet_existing_UNet
+  requested_method: 3DUNet++
+  output_dir: OutputData/UNet_validating
+  config: para_config/2_3DUNet_VALIDATE.yaml
+  checkpoint: ckpts/3DUNet_1_20230904/model_epoch_4700_best.pth
+  status: available_predictions_proxy
+  notes: Repository output is named UNet/3DUNet; exact 3DUNet++ architecture needs
+    confirmation.
+- method: VNet
+  requested_method: VNet
+  output_dir: OutputData/VNet_validating
+  config: para_config/2_VNet_VALIDATE.yaml
+  checkpoint: ckpts/VNet_1_20230904/model_epoch_5000_best.pth
+  status: available_predictions
+  notes: Existing VNet validation output.
+- method: SwinUNETR_original
+  requested_method: SwinUNETR
+  output_dir: OutputData/OriginalSwinUNETR_validating
+  config: para_config/2_OriginalSwinUNETR_VALIDATE.yaml
+  checkpoint: ckpts/OriginalSwinUNETR_1_20230913/model_epoch_4900_best.pth
+  status: available_predictions
+  notes: Original SwinUNETR validation output.
+- method: SwinUNETR
+  requested_method: SwinUNETR
+  output_dir: OutputData/SwinUNETR_validating
+  config: para_config/2_TUNETr_VALIDATE.yaml
+  checkpoint: ckpts/SwinUNETR_1_20230904/model_epoch_5000_best.pth
+  status: available_seg_memb_only
+  notes: Only SegMemb predictions were found locally.
+- method: UNETR
+  requested_method: SwinUNETR
+  output_dir: OutputData/UNETR_validating
+  config: para_config/2_UNETR_VALIDATE.yaml
+  checkpoint: ckpts/UNETR_1_20230913/model_epoch_3400_best.pth
+  status: available_predictions
+  notes: Transformer baseline present in local outputs.
+- method: CShaperPP
+  requested_method: CShaper++
+  output_dir: OutputData/CShaper++_validating
+  config: para_config/3_CSHAPERPP_running.yaml
+  checkpoint: ckpts/DMFNet_1_20230904/model_epoch_5000_best.pth
+  status: available_predictions
+  notes: Existing CShaper++ validation output.
+- method: StarDist3D
+  requested_method: StarDist3D
+  output_dir: null
+  config: baseline_configs/stardist3d_eval.yaml
+  checkpoint: null
+  status: config_prepared_no_predictions
+  notes: No local StarDist3D predictions/checkpoint found; config scaffold generated.
+- method: CShaper
+  requested_method: CShaper
+  output_dir: null
+  config: baseline_configs/cshaper_eval.yaml
+  checkpoint: ckpts/CShaper_DMFNet_128_ephochs_100.pth
+  status: config_prepared_checkpoint_missing
+  notes: CShaper config exists but referenced checkpoint was not found locally.
+- method: Cellpose3D
+  requested_method: Cellpose3D
+  output_dir: null
+  config: baseline_configs/cellpose3d_finetune.yaml
+  checkpoint: null
+  status: finetune_config_prepared_no_training
+  notes: Fine-tuning config generated only; training was not launched.
+adapter: cellatlas_workflow.cross_domain

@@ -1,0 +1,119 @@
+# Five-source adaptive SegMemb workflow with optional Cellpose3D backup.
+# Cellpose3D contributes pseudo-SegMemb maps generated from its SegCell
+# boundaries. Missing Cellpose3D outputs are allowed, so this config can also
+# reuse the existing four-source adaptive predictions.
+workflow_step: 3_RUN
+net: Adaptive5SegMembCellpose3DBackup
+
+running_embryo_names:
+  - 260504pie1plc1p1
+  - 260504pie1plc1p2
+  - 260504pie1plc1p3
+  - 260520plc1lin12p1
+  - 260520plc1lin12p2
+  - 260520plc1lin12p3
+
+run_data_path: ./DataSource/RunningDataset
+output_data_path: ./OutputData/RunningDataset_new6_Adaptive5SegMemb_Cellpose3DBackup
+adaptive_decision_csv_path: ./OutputData/RunningDataset_new6_Adaptive5SegMemb_Cellpose3DBackup/adaptive_decisions.csv
+
+adaptive_sources:
+  - name: cmap_edt_dmfnet
+    cfg: para_config/3_CMap_EDTDMFNet_running_new6.yaml
+    output_data_path: ./OutputData/RunningDataset_new6_Adaptive4SegMemb/_adaptive_sources/cmap_edt_dmfnet
+
+  - name: dmfnet_1ch
+    cfg: para_config/3_DMFNet_1ch_running_new6.yaml
+    output_data_path: ./OutputData/RunningDataset_new6_Adaptive4SegMemb/_adaptive_sources/dmfnet_1ch
+
+  - name: dmfnet_2ch
+    cfg: para_config/3_DMFNet_2ch_running_new6.yaml
+    output_data_path: ./OutputData/RunningDataset_new6_Adaptive4SegMemb/_adaptive_sources/dmfnet_2ch
+
+  - name: tunetr
+    cfg: para_config/3_TUNETr_running_new6_adaptive4.yaml
+    output_data_path: ./OutputData/RunningDataset_new6_Adaptive4SegMemb/_adaptive_sources/tunetr
+
+  - name: cellpose3d
+    runner: cellpose3d
+    cfg: para_config/3_Cellpose3D_adaptive_backup_running_new6.yaml
+    output_data_path: ./OutputData/RunningDataset_new6_Adaptive5SegMemb_Cellpose3DBackup/_adaptive_sources/cellpose3d
+
+run_predictions: False
+python_bin: python
+
+adaptive_mix_workers: 48
+adaptive_mix_start_method: fork
+adaptive_progress_interval: 10
+adaptive_write_progress_interval: 25
+adaptive_per_embryo_decision_csv: True
+skip_existing_adaptive_memb: True
+
+adaptive_policy: output_score
+adaptive_mode: select_or_fuse
+selection_mode: winner
+switch_penalty: 0.20
+ambiguous_margin: 0.05
+ambiguous_action: blend
+adaptive_top_k: 3
+adaptive_softmax_temperature: 0.10
+allow_single_source_blend_fallback: True
+
+adaptive_early_max_tp: 99
+adaptive_middle_max_tp: 149
+adaptive_source_priors:
+  cmap_edt_dmfnet:
+    early: 0.30
+    middle: 0.25
+    late: 0.10
+  dmfnet_1ch:
+    early: 0.35
+    middle: 0.25
+    late: 0.15
+  dmfnet_2ch:
+    early: 0.35
+    middle: 0.30
+    late: 0.25
+  tunetr:
+    early: 0.05
+    middle: 0.20
+    late: 0.45
+  cellpose3d:
+    early: 0.10
+    middle: 0.10
+    late: 0.10
+
+adaptive_weight_raw_alignment: 0.40
+adaptive_weight_coverage: 0.18
+adaptive_weight_dynamic_range: 0.12
+adaptive_weight_cell_count: 0.15
+adaptive_weight_source_prior: 0.15
+adaptive_min_membrane_coverage: 0.01
+adaptive_target_membrane_coverage: 0.18
+adaptive_max_membrane_coverage: 0.60
+adaptive_dynamic_range_good: 80.0
+adaptive_local_max_h: 1.0
+adaptive_count_change_sigma: 0.50
+adaptive_min_cell_candidates: 1
+adaptive_max_cell_candidates: 5000
+
+adaptive_fusion_normalization: robust
+adaptive_fusion_percentile_low: 1.0
+adaptive_fusion_percentile_high: 99.0
+adaptive_fusion_output_scale: 256.0
+
+run_timepoint_min:
+run_timepoint_max:
+
+is_predict_memb: True
+is_segment_cell: True
+is_nuc_labelled: False
+is_nuc_predicted: False
+is_nuc_predicted_and_localmin: False
+mem_edt_threshold: 9
+boundary_zero_width: 16
+membrane_threshold: 204.8
+watershed_local_max_h: 1
+watershed_edge_cutoff: 10
+membrane2cell_workers: 8
+skip_existing_segcell: True

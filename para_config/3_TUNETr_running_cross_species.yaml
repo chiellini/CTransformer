@@ -1,0 +1,68 @@
+# Cross-species inference configuration for CTransformer
+# This is a TEMPLATE — update the paths marked with <...> before running.
+#
+# Usage:
+#   python 3_run_segmentation.py -cfg para_config/3_TUNETr_running_cross_species.yaml -gpu 0
+#
+# For batch processing via manifest:
+#   python batch_run_segmentation.py --manifest <manifest.json> \
+#       --template-cfg para_config/3_TUNETr_running_cross_species.yaml \
+#       --gpu 0
+
+name: 3_TUNETr_running_cross_species
+
+# ---------------------------------------------------------------------------
+# Network configuration (SwinUNETR backbone — state-of-the-art for this task)
+# ---------------------------------------------------------------------------
+net: SwinUNETR
+net_params:
+  img_size: [128, 128, 128]
+  in_channels: 2               # Membrane + Nucleus channels
+  out_channels: 1              # Membrane distance map (single channel)
+  feature_size: 48
+  use_checkpoint: true
+
+# ---------------------------------------------------------------------------
+# Trained model checkpoint (REQUIRED — update to your local path)
+# ---------------------------------------------------------------------------
+# Recommended for C. elegans: ckpts/sTUNETr_1_20240203/model_epoch_960_edt9_sTUNETr.pth
+# For cross-species: use the same checkpoint (zero-shot) or a fine-tuned one
+trained_model: "<UPDATE_ME_PATH_TO_CHECKPOINT>"
+
+# ---------------------------------------------------------------------------
+# Data configuration (UPDATE these paths for your data)
+# ---------------------------------------------------------------------------
+dataset_name: NiigzRunDataset
+is_input_nuc_channel: true     # Set to false if only membrane channel available
+
+run_data_path: "<UPDATE_ME_DATA_ROOT>"
+output_data_path: "<UPDATE_ME_OUTPUT_ROOT>"
+running_embryo_names: []       # Leave empty to process all embryos found in run_data_path
+
+run_transforms: "Compose([NumpyType()])"
+
+# ---------------------------------------------------------------------------
+# Workflow control
+# ---------------------------------------------------------------------------
+is_predict_memb: true          # Step 1: predict membrane distance maps
+is_segment_cell: true          # Step 2: convert membrane maps to cell instances
+workflow_step: "3_RUN"
+
+# ---------------------------------------------------------------------------
+# Cell instance segmentation (Post-processing)
+# ---------------------------------------------------------------------------
+is_nuc_labelled: false         # Set to true if annotated nuclei available (C. elegans)
+is_nuc_predicted: false        # Set to true for pseudo-nucleus based watershed
+# Threshold for membrane binary conversion (0-255, adjust per organism)
+membrane_threshold: null       # null = auto (Otsu-based)
+
+# ---------------------------------------------------------------------------
+# Advanced options (for 4D data or super-resolution)
+# ---------------------------------------------------------------------------
+is_4D: false
+# sr_z_downsample_factor: 4.0  # Uncomment for super-resolution embryos (SREmbryos)
+
+# ---------------------------------------------------------------------------
+# Reproducibility
+# ---------------------------------------------------------------------------
+seed: 42

@@ -1,0 +1,41 @@
+# EDTDMFNet (CMap dual-encoder DMFNet) inference config.
+workflow_step: 3_RUN
+net: EDTDMFNet
+net_params:
+  in_channels: 1
+  n_first: 32
+  conv_channels: 64
+  groups: 16
+  norm: in
+  out_class: 1
+is_input_nuc_channel: False
+
+running_embryo_names:
+  - Emb1
+  - Emb2
+
+dataset_name: NiigzRunDataset
+trained_model: ./ckpts/EDTDMFNet/model_last.pth
+seed: 1024
+
+run_data_path: ./DataSource/RunningDataset
+output_data_path: ./OutputData/RunningDataset_EDTDMFNet
+run_transforms:
+  Compose([
+    Resize((256, 352, 160)),
+    NumpyType((np.float32, np.float32)),
+    ])
+
+is_predict_memb: True
+is_segment_cell: True
+is_nuc_labelled: False
+is_nuc_predicted: False
+is_nuc_predicted_and_localmin: False
+mem_edt_threshold: 9
+boundary_zero_width: 16
+checkpoint_input_channel_mode: raw_memb
+
+# Watershed post-processing parameters
+membrane_threshold: 204.8
+watershed_local_max_h: 1
+watershed_edge_cutoff: 10

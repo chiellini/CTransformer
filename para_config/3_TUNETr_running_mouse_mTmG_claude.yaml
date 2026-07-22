@@ -1,0 +1,37 @@
+# Claude-generated safe-run config for Mouse_mTmG_RunDataset.
+# Uses the active CellUNetr environment and writes to a separate output folder so existing outputs are not overwritten.
+name: 3_TUNETr_running_mouse_mTmG_claude
+
+net: SwinUNETR
+net_params:
+  img_size: [128, 128, 128]
+  in_channels: 2
+  out_channels: 2
+  feature_size: 48
+  use_checkpoint: true
+
+trained_model: "./ckpts/sTUNETr_1_20240203/model_epoch_1000_edt6_sTUNETr.pth"
+
+dataset_name: NiigzRunDataset
+is_input_nuc_channel: true
+
+run_data_path: "/home/zelinli6/CellAtlas/DataSource/Other Oganism Datasets/Mouse_mTmG_RunDataset"
+output_data_path: "/home/zelinli6/CellAtlas/DataSource/Other Oganism Datasets/Mouse_mTmG_RunDataset_Output_ClaudeRun"
+running_embryo_names: ["mTmGEmb"]
+
+run_transforms: |
+  Compose([
+    Resize((128, 128, 128)),
+    NumpyType((np.float32, np.float32, np.float32, np.float32))
+    ])
+
+is_predict_memb: true
+is_segment_cell: true
+workflow_step: "3_RUN"
+
+is_nuc_labelled: false
+is_nuc_predicted: false
+membrane_threshold: 204
+membrane2cell_workers: 8
+
+seed: 42

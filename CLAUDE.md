@@ -25,6 +25,7 @@ conda activate CellUNetr          # Python 3.9, PyTorch 1.10.1+cu111, MONAI
 - `7_cell_morphological_analysis.py` — morphology/contact statistics
 - `8_generate_gui_data.py` — ITK-SNAP-CVE GUI data export
 - Scripts 6/7/8 have `_for_app` variants for the `CellAppData` layout.
+- `run_cellpose3d_adaptive.py` — optional Cellpose3D backup source for adaptive selection; it runs the vendored method in `adaptive_methods/cellpose3d/` and exports both `SegCell` and pseudo-`SegMemb`.
 
 All training/inference scripts use the same CLI pattern:
 ```
@@ -32,6 +33,12 @@ python <script>.py -cfg para_config/<config>.yaml -gpu 0 [--logging_suffix tag]
 ```
 
 Downstream scripts (6/7/8) use argparse with explicit `--path` arguments. See `run_commands.txt` for full cookbook.
+
+Cellpose3D backup adaptive flow:
+```
+python run_cellpose3d_adaptive.py -cfg para_config/3_Cellpose3D_adaptive_backup_running_new6.yaml -gpu 0
+python 3_adaptive_segmentation.py -cfg para_config/3_Adaptive5SegMemb_Cellpose3D_backup_new6.yaml -gpu 0 --mix_only
+```
 
 ## Architecture
 

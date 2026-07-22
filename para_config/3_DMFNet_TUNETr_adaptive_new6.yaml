@@ -1,0 +1,81 @@
+# Adaptive DMFNet/TUNETr workflow for the six new embryos.
+# Default policy runs both models and automatically selects per timepoint using
+# raw-input/output-quality scoring with temporal smoothing.
+workflow_step: 3_RUN
+net: AdaptiveDMFNetTUNETr
+
+running_embryo_names:
+  - 260504pie1plc1p1
+  - 260504pie1plc1p2
+  - 260504pie1plc1p3
+  - 260520plc1lin12p1
+  - 260520plc1lin12p2
+  - 260520plc1lin12p3
+
+run_data_path: ./DataSource/RunningDataset
+output_data_path: ./OutputData/RunningDataset_new6_DMFNet_TUNETr_adaptive
+
+# Source model configs. The adaptive wrapper generates temporary copies with
+# source-specific output roots and timepoint ranges before running them.
+dmfnet_cfg: para_config/3_DMFNet_running_new6_pre100.yaml
+tunetr_cfg: para_config/3_TUNETr_running_new6_post100.yaml
+dmfnet_output_data_path: ./OutputData/RunningDataset_new6_DMFNet_TUNETr_adaptive/_adaptive_sources/DMFNet
+tunetr_output_data_path: ./OutputData/RunningDataset_new6_DMFNet_TUNETr_adaptive/_adaptive_sources/TUNETr
+adaptive_decision_csv_path: ./OutputData/RunningDataset_new6_DMFNet_TUNETr_adaptive/adaptive_decisions.csv
+
+# Set run_predictions false when the source output roots already contain
+# DMFNet/TUNETr SegMemb files and only mixing/post-processing is needed.
+run_predictions: True
+python_bin: python
+
+# Adaptive policy.
+# output_score: run/compare both candidate outputs using raw-input alignment,
+# output sanity metrics, and temporal smoothing. timepoint keeps the old fixed
+# blend_start/blend_end routing behavior.
+adaptive_policy: output_score
+selection_mode: winner
+switch_penalty: 0.25
+ambiguous_margin: 0.05
+ambiguous_action: winner
+adaptive_softmax_temperature: 0.10
+allow_single_source_blend_fallback: False
+
+# Metric weights for output_score. Raw alignment is strongest; output-only
+# checks keep decisions usable when raw membrane loading fails.
+adaptive_weight_raw_alignment: 0.45
+adaptive_weight_coverage: 0.20
+adaptive_weight_dynamic_range: 0.15
+adaptive_weight_cell_count: 0.20
+adaptive_min_membrane_coverage: 0.01
+adaptive_target_membrane_coverage: 0.18
+adaptive_max_membrane_coverage: 0.60
+adaptive_dynamic_range_good: 80.0
+adaptive_local_max_h: 1.0
+adaptive_count_change_sigma: 0.50
+adaptive_min_cell_candidates: 1
+adaptive_max_cell_candidates: 5000
+
+# Compatibility fallback for adaptive_policy: timepoint.
+blend_start: 100
+blend_end: 100
+
+# Optional global timepoint bounds for the adaptive output.
+run_timepoint_min:
+run_timepoint_max:
+
+is_predict_memb: True
+is_segment_cell: True
+is_nuc_labelled: False
+is_nuc_predicted: False
+is_nuc_predicted_and_localmin: False
+mem_edt_threshold: 9
+boundary_zero_width: 16
+membrane_threshold: 204.8
+watershed_local_max_h: 1
+watershed_edge_cutoff: 10
+
+# Membrane-to-cell post-processing controls. The graph-based watershed step can
+# become slower when too many processes compete for memory/I/O. Keep this lower
+# than the machine CPU count and allow interrupted runs to resume safely.
+membrane2cell_workers: 8
+skip_existing_segcell: True

@@ -1,0 +1,40 @@
+# Cross-species inference: Arabidopsis cell membrane (Zenodo 10.5281/zenodo.5217394)
+# 3D confocal microscopy, 4 static volumes (no time series)
+# Shape: (161,428,428) to (150,724,724), uint8
+#
+# Usage:
+#   python 3_run_segmentation.py -cfg para_config/3_TUNETr_running_arabidopsis.yaml -gpu 0
+
+name: 3_TUNETr_running_arabidopsis
+
+net: SwinUNETR
+net_params:
+  img_size: [128, 128, 128]
+  in_channels: 2
+  out_channels: 2
+  feature_size: 48
+  use_checkpoint: true
+
+trained_model: "./ckpts/sTUNETr_1_20240203/model_epoch_1000_edt6_sTUNETr.pth"
+
+dataset_name: NiigzRunDataset
+is_input_nuc_channel: true
+
+run_data_path: "/home/zelinli6/CellAtlas/DataSource/Other Oganism Datasets/Arabidopsis_RunDataset"
+output_data_path: "/home/zelinli6/CellAtlas/DataSource/Other Oganism Datasets/Arabidopsis_RunDataset_Output"
+running_embryo_names: ["ArabidopsisEmb"]
+
+run_transforms:
+  Compose([
+    Resize((128, 128, 128)),
+    NumpyType((np.float32, np.float32, np.float32, np.float32))
+    ])
+
+is_predict_memb: true
+is_segment_cell: false
+workflow_step: "3_RUN"
+
+is_nuc_labelled: false
+is_nuc_predicted: false
+
+seed: 42

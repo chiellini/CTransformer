@@ -11,15 +11,15 @@ net_params: # network parameters - import
 is_input_nuc_channel: True
 
 running_embryo_names:  ['170704plc1p1','170614plc1p1',
-                       '190314plc1p3','181210plc1p3','181210plc1p1','181210plc1p2',
-                       '200309plc1p1','200309plc1p2', '200309plc1p3','200311plc1p1','200311plc1p3','200312plc1p2',
+                      #  '190314plc1p3','181210plc1p3','181210plc1p1','181210plc1p2',
+                      #  '200309plc1p1','200309plc1p2', '200309plc1p3','200311plc1p1','200311plc1p3','200312plc1p2',
 #                       '200314plc1p1','200314plc1p2','200314plc1p3', '200315plc1p2', '200315plc1p3','200316plc1p1',
-                       '200316plc1p2','200316plc1p3','191022plc1pop1ip1',
+                      #  '200316plc1p2','200316plc1p3','191022plc1pop1ip1',
 #                        '191022plc1pop1ip2',
 
-                       '191108plc1p1','200109plc1p1','200113plc1p2','200113plc1p3','200322plc1p2','200323plc1p1',
+                      #  '191108plc1p1','200109plc1p1','200113plc1p2','200113plc1p3','200322plc1p2','200323plc1p1',
 #                       '200326plc1p3','200326plc1p4',
-                       '200122plc1lag1ip1','200117plc1pop1ip2',
+                      #  '200122plc1lag1ip1','200117plc1pop1ip2',
 #                        '200122plc1lag1ip2','200117plc1pop1ip3'
 ]
 #  ['170704plc1p1','170614plc1p1',
@@ -38,8 +38,12 @@ seed: 1024
 
 
 # Data parameters
-run_data_path: ./DataSource/RunningDataset
-output_data_path: /home/cimda/INNERDisk1/ZELIN_MEMB_DATA/RunningDataset
+# run_data_path: ./DataSource/RunningDataset
+# output_data_path: /home/cimda/INNERDisk1/ZELIN_MEMB_DATA/RunningDataset
+
+run_data_path: ./DataSource/MergedRunningSREmbryos2
+output_data_path: /home/cimda/INNERDisk1/ZELIN_MEMB_DATA/MergedRunningSREmbryos2
+sr_z_downsample_factor: 1
 #prediction_save_path: ./OutputData/
 run_transforms: # for testing
   Compose([
@@ -51,12 +55,15 @@ run_transforms: # for testing
 # Parameters for Cell Instance Segmentation
 # =================================
 #valid_data_dir: ./DataSource/TrainingandEvaluation/evaluation
-is_predict_memb: True
+is_predict_memb: False
 is_segment_cell: True
 
 # nuc labelld and nuc segmented together
-is_nuc_labelled: False
-is_nuc_predicted: True
+is_nuc_labelled: True
+is_nuc_predicted: False
 is_nuc_predicted_and_localmin: False # use the nuc segmentation prediction
+
+# remove labels touching this boundary width in SegCell postprocess
+boundary_zero_width: 16
 
 mem_edt_threshold: 9

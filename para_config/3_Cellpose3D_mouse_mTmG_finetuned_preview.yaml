@@ -1,0 +1,34 @@
+# Mouse mTmG Cellpose3D fine-tuned preview inference.
+workflow_step: 3_RUN
+method: Cellpose3D
+
+running_embryo_names:
+  - mTmGEmb
+
+run_data_path: ./DataSource/Other Oganism Datasets/Mouse_mTmG_FinetuneData_split10/run_dataset_holdout_normalized
+output_data_path: ./OutputData/Mouse_mTmG_Cellpose3D_FINETUNE_split10_holdout
+
+cellpose3d_root: ./adaptive_methods/cellpose3d
+checkpoint: ./ckpts/Mouse_mTmG_Cellpose3D_FINETUNE_split10/cellpose3d_mouse_split10.pt
+raw_pattern: "*_rawMemb.nii.gz"
+
+patch_size: [64, 96, 96]
+stride: [48, 80, 80]
+fg_thresh: 0.5
+flow_thresh: 0.8
+fg_overlap_thresh: 0.5
+convexity_thresh: 0.1
+min_diam: 4
+max_diam: 80
+niter: 80
+smoothing_var: 1
+step_size: 1
+
+skip_existing: False
+skip_existing_standard_outputs: False
+no_cache_maps: False
+pseudo_segmemb_value: 256
+pseudo_segmemb_dilation: 1
+
+run_timepoint_min:
+run_timepoint_max:

@@ -1,0 +1,42 @@
+# CellAtlas DMFNet 2-channel pass for adaptive four-source SegMemb.
+workflow_step: 3_RUN
+net: DMFNet
+net_params:
+  in_channels: 2
+  n_first: 32
+  conv_channels: 64
+  groups: 16
+  norm: in
+  out_class: 1
+is_input_nuc_channel: True
+
+running_embryo_names:
+  - 260504pie1plc1p1
+  - 260504pie1plc1p2
+  - 260504pie1plc1p3
+  - 260520plc1lin12p1
+  - 260520plc1lin12p2
+  - 260520plc1lin12p3
+
+dataset_name: NiigzRunDataset
+trained_model: ./ckpts/DMFNet_1_20230904/model_epoch_5000_best.pth
+seed: 1024
+
+run_data_path: ./DataSource/RunningDataset
+output_data_path: ./OutputData/RunningDataset_new6_Adaptive4SegMemb/_adaptive_sources/dmfnet_2ch
+run_transforms:
+  Compose([
+    Resize((256, 384, 224)),
+    NumpyType((np.float32, np.float32, np.float32, np.float32)),
+    ])
+
+is_predict_memb: True
+is_segment_cell: False
+is_nuc_labelled: False
+is_nuc_predicted: False
+is_nuc_predicted_and_localmin: False
+mem_edt_threshold: 9
+boundary_zero_width: 16
+membrane_threshold: 204.8
+watershed_local_max_h: 1
+watershed_edge_cutoff: 10

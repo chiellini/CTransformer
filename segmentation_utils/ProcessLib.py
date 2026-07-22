@@ -22,6 +22,34 @@ from utils.data_io import nib_load, nib_save
 from segmentation_utils.traditional_processing import embryo_egg_edge_generation
 
 
+def _get_arg(args, name, default=None):
+    if hasattr(args, 'get'):
+        return args.get(name, default)
+    return getattr(args, name, default)
+
+
+def _get_float_arg(args, name, default):
+    value = _get_arg(args, name, None)
+    if value is None:
+        return default
+    if isinstance(value, str):
+        value = value.strip()
+        if value.lower() in ('', 'none', 'null', 'default'):
+            return default
+    return float(value)
+
+
+def _get_int_arg(args, name, default):
+    return int(_get_float_arg(args, name, default))
+
+
+def _get_membrane_threshold(args, default):
+    threshold = _get_float_arg(args, 'membrane_threshold', default)
+    if 0 < threshold <= 1 and default > 1:
+        threshold *= 256
+    return threshold
+
+
 # =========================================================================
 #   main function for post prediction
 # =========================================================================
@@ -37,17 +65,65 @@ def instance_segmentation_watershed(para):
     embryo_name_tp = "_".join([embryo_name, tp])
 
     if integrated_args.get('is_nuc_labelled', False):
-        if integrated_args.get('run_data_path',None) is not None and \
-                os.path.exists(os.path.join(integrated_args.get('run_data_path',None), embryo_name, 'AnnotatedNuc')):
-                segNuc_file = os.path.join(integrated_args.run_data_path, embryo_name, 'AnnotatedNuc',
-                                           embryo_name_tp + "_annotatedNuc.nii.gz")
-        else:
-            # the segNuc file have only one pixel for each nuc, Dr. Cao will dialation to bigger (radius 8)
-            segNuc_file = os.path.join(integrated_args.valid_data_dir, "SegNuc", embryo_name_tp + "_segNuc.nii.gz")
+        segNuc_file = None
+        candidate_paths = []
+
+        def _append_nuc_candidates(base_dir):
+            if not isinstance(base_dir, (str, os.PathLike)):
+                return
+            base_dir = os.fspath(base_dir)
+            candidate_paths.append(
+                os.path.join(base_dir, embryo_name, 'AnnotatedNuc', embryo_name_tp + "_annotatedNuc.nii.gz")
+            )
+            candidate_paths.append(
+                os.path.join(base_dir, embryo_name, 'SegNuc', embryo_name_tp + "_segNuc.nii.gz")
+            )
+            candidate_paths.append(
+                os.path.join(base_dir, 'SegNuc', embryo_name_tp + "_segNuc.nii.gz")
+            )
+
+        run_data_path = integrated_args.get('run_data_path', None)
+        _append_nuc_candidates(run_data_path)
+        _append_nuc_candidates(integrated_args.get('fallback_nuc_data_path', None))
+
+        if isinstance(run_data_path, (str, os.PathLike)):
+            run_data_path = os.fspath(run_data_path)
+            if 'SREmbryos' in run_data_path:
+                _append_nuc_candidates(run_data_path.replace('SREmbryos', 'RunningDataset'))
+            run_parent = os.path.dirname(run_data_path.rstrip('/'))
+            _append_nuc_candidates(os.path.join(run_parent, 'RunningDataset'))
+
+        _append_nuc_candidates('./DataSource/RunningDataset')
+
+        valid_data_dir = integrated_args.get('valid_data_dir', None)
+        _append_nuc_candidates(valid_data_dir)
+
+        # De-duplicate while preserving order.
+        seen = set()
+        for candidate in candidate_paths:
+            if candidate in seen:
+                continue
+            seen.add(candidate)
+            if os.path.exists(candidate):
+                segNuc_file = candidate
+                break
+
+        if segNuc_file is None:
+            print(f"Skip membrane2cell for {embryo_name_tp}: no usable nucleus file found")
+            return
         # print('binary membrane ->> instance segmentation is_nuc_labelled TRUE and mem_edt is not none')
 
         # print('reading seg membrane ', file_path, 'seg nucleus file', segNuc_file)
         marker_volume_1 = nib_load(segNuc_file)
+        memb_edt = nib_load(segMemb_file_path)  # * egg_shell
+        if tuple(marker_volume_1.shape) != tuple(memb_edt.shape):
+            print(
+                f"Skip membrane2cell for {embryo_name_tp}: "
+                f"nucleus shape {marker_volume_1.shape} != membrane shape {memb_edt.shape} "
+                f"(no auto-resize)"
+            )
+            return
+
         # nucleus_number_cell=len(np.unique(marker_volume))-1
         # print(np.unique(marker_volume))
         # marker_volume[memb_edt > 250] = 0  # delete died cells
@@ -67,7 +143,6 @@ def instance_segmentation_watershed(para):
         marker_volume_1[:, :, -7:-1] = 10000
         # Combine sisters
 
-        memb_edt = nib_load(segMemb_file_path)  # * egg_shell
         if len(np.unique(memb_edt)) == 2:
             memb_edt = contour_distance(memb_edt, d_threshold=9)
 
@@ -101,7 +176,8 @@ def instance_segmentation_watershed(para):
         watershed_seg = watershed(memb_edt, marker_volume_1.astype(np.uint16), watershed_line=True)
         #  set background label as zero
         watershed_seg[watershed_seg == 10000] = 0
-        # merged_seg = set_boundary_zero(merged_seg)
+        boundary_zero_width = int(integrated_args.get('boundary_zero_width', 16))
+        watershed_seg = set_boundary_zero(watershed_seg, boundary_width=boundary_zero_width)
 
         # ======== delete small objects ================
         # labels = np.unique(watershed_seg).tolist()
@@ -116,8 +192,9 @@ def instance_segmentation_watershed(para):
         print('Finished: ', embryo_name_tp, 'segMemb ---> segCell !')
 
     elif integrated_args.get('is_nuc_predicted', False) and int(tp)>80:
-        pred_nuc_root=r'/home/cimda/INNERDisk1/ZELIN_MEMB_DATA'
-        predNuc_file_path = os.path.join(pred_nuc_root, "RunningDataset_StarDist3dNucSegPrompting", embryo_name+'Sd',embryo_name_tp + "_rawNuc_predNuc.nii.gz")
+        pred_nuc_root=r'/home/cimda/Documents/zelinli_code/CellAtlas/DataSource'
+        predNuc_file_path = os.path.join(pred_nuc_root, "RunningDataset", embryo_name,'AnnotatedNuc',embryo_name_tp + "_annotatedNuc.nii.gz")
+        # predNuc_file_path = os.path.join(pred_nuc_root, "RunningDataset_StarDist3dNucSegPrompting", embryo_name+'Sd',embryo_name_tp + "_rawNuc_predNuc.nii.gz")
         marker_volume_1 = nib_load(predNuc_file_path)
         # add background seeds
         marker_volume_1[0:6, :, :] = 10000
@@ -143,7 +220,8 @@ def instance_segmentation_watershed(para):
         watershed_seg = watershed(memb_edt, marker_volume_1.astype(np.uint16), watershed_line=True)
         #  set background label as zero
         watershed_seg[watershed_seg == 10000] = 0
-        # merged_seg = set_boundary_zero(merged_seg)
+        boundary_zero_width = int(integrated_args.get('boundary_zero_width', 16))
+        watershed_seg = set_boundary_zero(watershed_seg, boundary_width=boundary_zero_width)
 
 
         # Save the segmented cells result!!!!!
@@ -179,7 +257,7 @@ def instance_segmentation_watershed(para):
         if len(np.unique(memb_edt)) == 2:
             memb_binary = contour_distance(memb_edt, d_threshold=9)
         else:
-            threshold_tmp = 256 * (0.7+int(tp)/2000)
+            threshold_tmp = _get_membrane_threshold(integrated_args, 256 * (0.7 + int(tp) / 2000))
 
             print('Input of post-processing NNNNNNOTTTTTTTT binary, and the half of max threshold is set as : ',threshold_tmp)
             # threhod_tmp = 256 * (args.get('mem_edt_threshold', 15) - 2) / args.get('mem_edt_threshold', 15)
@@ -192,14 +270,18 @@ def instance_segmentation_watershed(para):
         # ===========================================================
         #               Construct weighted graphload ?
         # ===========================================================
-        print('constructing weighted graph load for ', embryo_name_tp)
-        point_list, edge_list, edge_weight_list = construct_weighted_graph(cell_bin_image, additional_seeds=marker_volume_1, local_max_h=1)
+        watershed_local_max_h = _get_int_arg(integrated_args, 'watershed_local_max_h', 1)
+        watershed_edge_cutoff = _get_float_arg(integrated_args, 'watershed_edge_cutoff', 10)
+        print('constructing weighted graph load for ', embryo_name_tp,
+              'local_max_h =', watershed_local_max_h, 'edge_cutoff =', watershed_edge_cutoff)
+        point_list, edge_list, edge_weight_list = construct_weighted_graph(
+            cell_bin_image, additional_seeds=marker_volume_1, local_max_h=watershed_local_max_h)
         # ===========================================================
         #        CLuster points based on their connections
         # ===========================================================
         # delete all edges that come cross the membrane
         print('clustering all edges and delete crossed memebran edges ', embryo_name_tp)
-        valid_edge_list = [edge_list[i] for i in range(len(edge_weight_list)) if edge_weight_list[i] < 10]
+        valid_edge_list = [edge_list[i] for i in range(len(edge_weight_list)) if edge_weight_list[i] < watershed_edge_cutoff]
         point_tomerge_list0 = []
         for one_edge in valid_edge_list:
             added_flag = 0
@@ -285,7 +367,7 @@ def instance_segmentation_watershed(para):
             # raw image
             image_raw = nib_load(segMemb_file_path)
             image_tmp = np.zeros(image_raw.shape)
-            threshold_tmp = 256 * 0.8
+            threshold_tmp = _get_membrane_threshold(integrated_args, 256 * 0.8)
             for image_path_temm in file_names_this_tp:
                 image_this_tem=nib_load(image_path_temm)
                 image_tmp[image_this_tem > threshold_tmp] = 1
@@ -298,9 +380,9 @@ def instance_segmentation_watershed(para):
             labels = np.unique(image0)
             if len(labels) != 2:
                 if integrated_args.get('topology_constraint', False):
-                    threshold_tmp = 0.5
+                    threshold_tmp = _get_membrane_threshold(integrated_args, 0.5)
                 else:
-                    threshold_tmp = 256 * 0.8
+                    threshold_tmp = _get_membrane_threshold(integrated_args, 256 * 0.8)
 
                 print('Input of post-processing NNNNNNOTTTTTTTT binary, and the half of max threshold is set as : ',
                       threshold_tmp)
@@ -320,14 +402,18 @@ def instance_segmentation_watershed(para):
         # ===========================================================
         #               Construct weighted graphload ?
         # ===========================================================
-        print('constructing weighted graph load for ', embryo_name_tp)
-        point_list, edge_list, edge_weight_list = construct_weighted_graph(cell_bin_image, local_max_h=1)
+        watershed_local_max_h = _get_int_arg(integrated_args, 'watershed_local_max_h', 1)
+        watershed_edge_cutoff = _get_float_arg(integrated_args, 'watershed_edge_cutoff', 10)
+        print('constructing weighted graph load for ', embryo_name_tp,
+              'local_max_h =', watershed_local_max_h, 'edge_cutoff =', watershed_edge_cutoff)
+        point_list, edge_list, edge_weight_list = construct_weighted_graph(
+            cell_bin_image, local_max_h=watershed_local_max_h)
         # ===========================================================
         #        CLuster points based on their connections
         # ===========================================================
         # delete all edges that come cross the membrane
         print('clustering all edges and delete crossed memebran edges ', embryo_name_tp)
-        valid_edge_list = [edge_list[i] for i in range(len(edge_weight_list)) if edge_weight_list[i] < 10]
+        valid_edge_list = [edge_list[i] for i in range(len(edge_weight_list)) if edge_weight_list[i] < watershed_edge_cutoff]
         point_tomerge_list0 = []
         for one_edge in valid_edge_list:
             added_flag = 0
@@ -419,7 +505,7 @@ def construct_weighted_graph(bin_image, additional_seeds=None,local_max_h=2):
     '''
 
     volume_shape = bin_image.shape
-    bin_cell = ndimage.morphology.binary_opening(bin_image).astype(np.float)
+    bin_cell = ndimage.morphology.binary_opening(bin_image).astype(float)
     bin_memb = bin_cell == 0
     bin_cell_edt = ndimage.morphology.distance_transform_edt(bin_cell)
 
@@ -553,7 +639,7 @@ def reverse_seg_with_max_cluster(watershed_seg, init_list, max_cluster):
 
 
 #  set all boundary torched labels as zero
-def set_boundary_zero(pre_seg):
+def set_boundary_zero(pre_seg, boundary_width=2):
     '''
     SET_BOUNARY_ZERO is used to set all segmented regions attached to the boundary as zero background.
     :param pre_seg:
@@ -562,13 +648,14 @@ def set_boundary_zero(pre_seg):
     opened_mask = binary_opening(pre_seg)
     pre_seg[opened_mask == 0] = 0
     seg_shape = pre_seg.shape
+    boundary_width = max(1, int(boundary_width))
     boundary_mask = np.zeros_like(pre_seg, dtype=np.uint8)
-    boundary_mask[0:2, :, :] = 1
-    boundary_mask[:, 0:2, :] = 1
-    boundary_mask[:, :, 0:2] = 1
-    boundary_mask[seg_shape[0] - 1:, :, :] = 1
-    boundary_mask[:, seg_shape[1] - 1:, :] = 1
-    boundary_mask[:, :, seg_shape[2] - 1:] = 1
+    boundary_mask[0:boundary_width, :, :] = 1
+    boundary_mask[:, 0:boundary_width, :] = 1
+    boundary_mask[:, :, 0:boundary_width] = 1
+    boundary_mask[seg_shape[0] - boundary_width:, :, :] = 1
+    boundary_mask[:, seg_shape[1] - boundary_width:, :] = 1
+    boundary_mask[:, :, seg_shape[2] - boundary_width:] = 1
     boundary_labels = np.unique(pre_seg[boundary_mask != 0])
     for boundary_label in boundary_labels:
         pre_seg[pre_seg == boundary_label] = 0
@@ -678,7 +765,7 @@ def get_eggshell(raw_image_dir, wide_type_embryo_names, wide_type_name, hollow=F
     embryo_tp_list = glob.glob(os.path.join(raw_image_dir, "*.nii.gz"))
     random.shuffle(embryo_tp_list)
     overlap_num = 15 if len(embryo_tp_list) > 15 else len(embryo_tp_list)
-    embryo_sum = nib_load(embryo_tp_list[0]).astype(np.float)
+    embryo_sum = nib_load(embryo_tp_list[0]).astype(float)
     for tp_file in embryo_tp_list[1:overlap_num]:
         embryo_sum += nib_load(tp_file)
 

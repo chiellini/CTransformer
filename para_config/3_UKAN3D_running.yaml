@@ -1,0 +1,45 @@
+# UKAN3D (KAN-based 3D UNet from CMap-master) inference config.
+# Uses nn.Linear fallback (no_kan=True) by default — no pykan dependency.
+workflow_step: 3_RUN
+net: UKAN3D
+net_params:
+  in_channels: 1
+  num_classes: 1
+  input_size: [256, 352, 160]
+  encoder_dims: [16, 32, 64]
+  embed_dims: [64, 128, 256]
+  no_kan: True
+  drop_rate: 0.0
+  drop_path_rate: 0.1
+  norm: in
+is_input_nuc_channel: False
+
+running_embryo_names:
+  - Emb1
+  - Emb2
+
+dataset_name: NiigzRunDataset
+trained_model: ./ckpts/UKAN3D/model_last.pth
+seed: 1024
+
+run_data_path: ./DataSource/RunningDataset
+output_data_path: ./OutputData/RunningDataset_UKAN3D
+run_transforms:
+  Compose([
+    Resize((256, 352, 160)),
+    NumpyType((np.float32, np.float32)),
+    ])
+
+is_predict_memb: True
+is_segment_cell: True
+is_nuc_labelled: False
+is_nuc_predicted: False
+is_nuc_predicted_and_localmin: False
+mem_edt_threshold: 9
+boundary_zero_width: 16
+checkpoint_input_channel_mode: raw_memb
+
+# Watershed post-processing parameters
+membrane_threshold: 204.8
+watershed_local_max_h: 1
+watershed_edge_cutoff: 10

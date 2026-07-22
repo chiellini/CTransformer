@@ -109,7 +109,7 @@ def main():
         # absolute_model_path = validating_model_path
         print("=" * 20 + "Loading parameters {}".format(validating_model_path) + "=" * 20)
         assert os.path.isfile(validating_model_path), "{} ".format(validating_model_path) + "doesn't exist"
-        check_point = torch.load(validating_model_path)
+        check_point = torch.load(validating_model_path, weights_only=False)
         integrated_args.start_iter = check_point["iter"]
         this_network.load_state_dict(check_point["state_dict"])
         msg = ("Loaded trained model {}".format(validating_model_path, check_point["iter"]))

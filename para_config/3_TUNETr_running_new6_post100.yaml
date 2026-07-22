@@ -1,0 +1,43 @@
+# TUNETr pass for later timepoints of the six new embryos.
+workflow_step: 3_RUN
+net: SwinUNETR
+net_params:
+  img_size: (128,128,128)
+  in_channels: 1
+  feature_size: 48
+  out_channels: 2
+is_input_nuc_channel: False
+
+running_embryo_names:
+  - 260504pie1plc1p1
+  - 260504pie1plc1p2
+  - 260504pie1plc1p3
+  - 260520plc1lin12p1
+  - 260520plc1lin12p2
+  - 260520plc1lin12p3
+
+dataset_name: NiigzRunDataset
+trained_model: ./ckpts/sTUNETr_1_20240203/model_epoch_1000_edt6_sTUNETr.pth
+seed: 1024
+
+run_data_path: ./DataSource/RunningDataset
+output_data_path: ./OutputData/RunningDataset_new6_DMFNet_pre100_TUNETr_post100
+run_timepoint_min: 100
+run_timepoint_max:
+run_transforms:
+  Compose([
+    Resize((256, 384, 224)),
+    NumpyType((np.float32, np.float32)),
+    ])
+
+is_predict_memb: True
+is_segment_cell: False
+is_nuc_labelled: False
+is_nuc_predicted: False
+is_nuc_predicted_and_localmin: False
+mem_edt_threshold: 9
+boundary_zero_width: 16
+checkpoint_input_channel_mode: raw_memb
+membrane_threshold: 204.8
+watershed_local_max_h: 1
+watershed_edge_cutoff: 10

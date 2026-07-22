@@ -1,0 +1,49 @@
+# =================================
+# Parameters for training UKAN3D (KAN-based 3D UNet from CMap-master)
+# Uses nn.Linear fallback (no_kan=True) by default — no pykan dependency.
+# Set no_kan: False and install pykan for full KAN layers.
+# =================================
+train_data_dir: ./DataSource/TrainingandEvaluation/training
+
+net: UKAN3D
+net_params:
+  in_channels: 2
+  num_classes: 1
+  input_size: [128, 128, 128]
+  encoder_dims: [16, 32, 64]
+  embed_dims: [64, 128, 256]
+  no_kan: True
+  drop_rate: 0.0
+  drop_path_rate: 0.1
+  norm: in
+criterion: torch_mse_log_loss
+
+dataset_name: NiigzTrainDataset
+seed: 1024
+batch_size: 2
+
+num_epochs: 5000
+
+show_image_freq: 10
+show_loss_freq: 10
+
+valid_save_freq: 100
+is_connect_visdom: False
+
+start_iter: 0
+opt: Adam
+opt_params:
+  lr: 5e-3
+  weight_decay: 1e-5
+  amsgrad: true
+workers: 8
+is_input_nuc_channel: True
+
+mem_edt_threshold: 9
+train_transforms:
+  Compose([
+    RandCrop((128,128,128)),
+    RandomIntensityChange([0.1, 0.1]),
+    RandomFlip(0),
+    NumpyType((np.float32, np.float32, np.float32, np.float32))
+    ])

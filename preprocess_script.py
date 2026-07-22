@@ -1,5 +1,7 @@
 import os
 import glob
+import argparse
+import re
 import warnings
 warnings.filterwarnings("ignore")
 import numpy as np
@@ -12,6 +14,7 @@ from tqdm import tqdm
 import multiprocessing as mp
 from skimage.transform import resize
 from treelib import Tree
+from pathlib import Path
 
 
 from utils.data_io import check_folder,read_original_cd_file
@@ -126,10 +129,15 @@ def combine_slices(config):
 # save raw nucleus stack
 # ============================================
 def stack_nuc_slices(para):
-    [raw_folder, save_folder, embryo_name, tp, out_size, num_slice, res] = para
+    raw_folder, save_folder, embryo_name, tp, out_size, num_slice, res, *rest = para
+    overwrite = rest[0] if rest else True
 
     out_stack = []
     save_file_name = "{}_{}_rawNuc.nii.gz".format(embryo_name, str(tp).zfill(3))
+    save_file = os.path.join(save_folder, save_file_name)
+    if os.path.exists(save_file) and not overwrite:
+        return "skipped"
+
     for i_slice in range(1, num_slice + 1):
         raw_file_name = "{}_L1-t{}-p{}.tif".format(embryo_name, str(tp).zfill(3), str(i_slice).zfill(2))
 
@@ -140,18 +148,23 @@ def stack_nuc_slices(para):
     nib_stack = nib.Nifti1Image(img_stack, np.eye(4))
     nib_stack.header.set_xyzt_units(xyz=3, t=8)
     nib_stack.header["pixdim"] = [1.0, res[0], res[1], res[2], 0., 0., 0., 0.]
-    save_file = os.path.join(save_folder, save_file_name)
     check_folder(save_file)
     nib.save(nib_stack, save_file)
+    return "written"
 
 # ============================================
 # save raw membrane stack
 # ============================================
 def stack_memb_slices(para):
-    [raw_folder, save_folder, embryo_name, tp, out_size, num_slice, res] = para
+    raw_folder, save_folder, embryo_name, tp, out_size, num_slice, res, *rest = para
+    overwrite = rest[0] if rest else True
 
     out_stack = []
     save_file_name = "{}_{}_rawMemb.nii.gz".format(embryo_name, str(tp).zfill(3))
+    save_file = os.path.join(save_folder, save_file_name)
+    if os.path.exists(save_file) and not overwrite:
+        return "skipped"
+
     for i_slice in range(1, num_slice+1):
         #r"D:\TemDownload\201112plc1_late_Lng\tifR\c elegans 3.lif_Series001_Lng_001_t00_z08_ch01.tif"
         raw_file_name = "{}_L1-t{}-p{}.tif".format(embryo_name, str(tp).zfill(3), str(i_slice).zfill(2))
@@ -166,9 +179,9 @@ def stack_memb_slices(para):
     nib_stack = nib.Nifti1Image(img_stack, np.eye(4))
     nib_stack.header.set_xyzt_units(xyz=3, t=8)
     nib_stack.header["pixdim"] = [1.0, res[0], res[1], res[2], 0., 0., 0., 0.]
-    save_file = os.path.join(save_folder, save_file_name)
     check_folder(save_file)
     nib.save(nib_stack, save_file)
+    return "written"
 
 # =============================================
 # save nucleus segmentation
@@ -258,29 +271,280 @@ def add_number_dict(configs):
             pd_number_dictionary.to_csv('./tem_important_files/number_dictionary.csv', header=False)
 
 
+TIFF_STACK_RE = re.compile(r"^(?P<embryo>.+)_L1-t(?P<tp>\d+)-p(?P<slice>\d+)\.tif$", re.IGNORECASE)
+DEFAULT_DATA_ROOT = Path(__file__).resolve().parent / "DataSource"
+DEFAULT_SOURCE_ROOTS = [
+    DEFAULT_DATA_ROOT / "260504pie1plc1",
+    DEFAULT_DATA_ROOT / "260520plc1lin12",
+]
+DEFAULT_TARGET_ROOT = DEFAULT_DATA_ROOT / "RunningDataset"
+
+
+def find_embryo_dirs(source_roots):
+    embryo_dirs = []
+    seen = set()
+    for source_root in source_roots:
+        source_root = Path(source_root)
+        if not source_root.exists():
+            raise FileNotFoundError("Source root does not exist: {}".format(source_root))
+
+        if (source_root / "tifR").is_dir():
+            candidates = [source_root]
+        else:
+            candidates = [path.parent for path in source_root.rglob("tifR") if path.is_dir()]
+
+        for candidate in candidates:
+            if candidate not in seen:
+                embryo_dirs.append(candidate)
+                seen.add(candidate)
+
+    return sorted(embryo_dirs, key=lambda path: path.name)
+
+
+def scan_tiff_stack(embryo_dir, channel_folder):
+    stack_dir = Path(embryo_dir) / channel_folder
+    if not stack_dir.is_dir():
+        raise FileNotFoundError("Missing {} folder: {}".format(channel_folder, stack_dir))
+
+    by_timepoint = {}
+    sample_file = None
+    for tif_path in stack_dir.glob("*.tif"):
+        match = TIFF_STACK_RE.match(tif_path.name)
+        if match is None:
+            continue
+
+        sample_file = sample_file or tif_path
+        tp = int(match.group("tp"))
+        slice_idx = int(match.group("slice"))
+        by_timepoint.setdefault(tp, set()).add(slice_idx)
+
+    if not by_timepoint:
+        raise ValueError("No stack TIFFs found in {}".format(stack_dir))
+
+    timepoints = sorted(by_timepoint)
+    missing_timepoints = sorted(set(range(timepoints[0], timepoints[-1] + 1)) - set(timepoints))
+    if missing_timepoints:
+        raise ValueError(
+            "{} is missing timepoints, first few: {}".format(stack_dir, missing_timepoints[:10])
+        )
+
+    num_slice = max(max(slices) for slices in by_timepoint.values())
+    expected_slices = set(range(1, num_slice + 1))
+    incomplete = []
+    for tp in timepoints:
+        missing_slices = sorted(expected_slices - by_timepoint[tp])
+        if missing_slices:
+            incomplete.append((tp, missing_slices[:10]))
+
+    if incomplete:
+        raise ValueError(
+            "{} has incomplete z-stacks, first few: {}".format(stack_dir, incomplete[:5])
+        )
+
+    return dict(
+        folder=stack_dir,
+        timepoints=timepoints,
+        num_slice=num_slice,
+        sample_file=sample_file,
+        file_count=sum(len(slices) for slices in by_timepoint.values()),
+    )
+
+
+def default_out_size(raw_hw, num_slice, xy_resolution, z_resolution, downsample):
+    z_in_xy_units = int(num_slice * z_resolution / xy_resolution)
+    return [
+        max(1, int(raw_hw[0] / downsample)),
+        max(1, int(raw_hw[1] / downsample)),
+        max(1, int(z_in_xy_units / downsample)),
+    ]
+
+
+def output_resolution(raw_hw, num_slice, out_size, xy_resolution, z_resolution):
+    raw_size = [raw_hw[0], raw_hw[1], int(num_slice * z_resolution / xy_resolution)]
+    return [
+        xy_resolution * in_scale / out_scale
+        for in_scale, out_scale in zip(raw_size, out_size)
+    ]
+
+
+def run_stack_jobs(stack_func, configs, workers, desc):
+    if not configs:
+        return
+
+    if workers == 1:
+        statuses = [stack_func(config) for config in tqdm(configs, total=len(configs), desc=desc)]
+    else:
+        with mp.Pool(workers) as pool:
+            statuses = list(tqdm(pool.imap_unordered(stack_func, configs), total=len(configs), desc=desc))
+
+    print(
+        "{} done: written={}, skipped={}".format(
+            desc,
+            statuses.count("written"),
+            statuses.count("skipped"),
+        )
+    )
+
+
+def pack_running_dataset(
+        source_roots,
+        target_root,
+        channels,
+        xy_resolution=0.09,
+        z_resolution=0.43,
+        out_size=None,
+        downsample=2.0,
+        workers=None,
+        overwrite=False,
+        embryo_names=None,
+        dry_run=False):
+    embryo_dirs = find_embryo_dirs(source_roots)
+    if embryo_names:
+        selected = set(embryo_names)
+        embryo_dirs = [path for path in embryo_dirs if path.name in selected]
+
+    if not embryo_dirs:
+        raise ValueError("No embryo directories found.")
+
+    workers = workers or min(8, max(1, mp.cpu_count() - 1))
+    target_root = Path(target_root)
+    print("Found {} embryo directories.".format(len(embryo_dirs)))
+    print("Target root: {}".format(target_root))
+    print("Channels: {}".format(", ".join(channels)))
+    print("Workers: {}".format(workers))
+
+    for embryo_dir in embryo_dirs:
+        embryo_name = embryo_dir.name
+        channel_info = {}
+        if "memb" in channels:
+            channel_info["memb"] = scan_tiff_stack(embryo_dir, "tifR")
+        if "nuc" in channels:
+            channel_info["nuc"] = scan_tiff_stack(embryo_dir, "tif")
+
+        ref_info = channel_info.get("memb") or channel_info.get("nuc")
+        for channel_name, info in channel_info.items():
+            if info["timepoints"] != ref_info["timepoints"] or info["num_slice"] != ref_info["num_slice"]:
+                raise ValueError(
+                    "{} has mismatched stacks between channels; {} differs from reference".format(
+                        embryo_name,
+                        channel_name,
+                    )
+                )
+
+        with Image.open(ref_info["sample_file"]) as image:
+            width, height = image.size
+        raw_hw = [height, width]
+        embryo_out_size = list(out_size) if out_size else default_out_size(
+            raw_hw,
+            ref_info["num_slice"],
+            xy_resolution,
+            z_resolution,
+            downsample,
+        )
+        out_res = output_resolution(raw_hw, ref_info["num_slice"], embryo_out_size, xy_resolution, z_resolution)
+
+        print(
+            "{}: tp {}-{} ({}), slices={}, raw_hw={}, out_size={}, out_res={}".format(
+                embryo_name,
+                ref_info["timepoints"][0],
+                ref_info["timepoints"][-1],
+                len(ref_info["timepoints"]),
+                ref_info["num_slice"],
+                raw_hw,
+                embryo_out_size,
+                [round(value, 5) for value in out_res],
+            )
+        )
+        if dry_run:
+            continue
+
+        if "memb" in channels:
+            info = channel_info["memb"]
+            configs = [
+                (str(info["folder"]), str(target_root / embryo_name / "RawMemb"), embryo_name,
+                 tp, embryo_out_size, info["num_slice"], out_res, overwrite)
+                for tp in info["timepoints"]
+            ]
+            run_stack_jobs(stack_memb_slices, configs, workers, "Stack membrane of {}".format(embryo_name))
+
+        if "nuc" in channels:
+            info = channel_info["nuc"]
+            configs = [
+                (str(info["folder"]), str(target_root / embryo_name / "RawNuc"), embryo_name,
+                 tp, embryo_out_size, info["num_slice"], out_res, overwrite)
+                for tp in info["timepoints"]
+            ]
+            run_stack_jobs(stack_nuc_slices, configs, workers, "Stack nucleus of {}".format(embryo_name))
+
+
+def build_parser():
+    parser = argparse.ArgumentParser(
+        description="Pack TIFF z-stacks into RunningDataset-style RawMemb/RawNuc NIfTI files."
+    )
+    parser.add_argument(
+        "--source-root",
+        type=Path,
+        nargs="+",
+        default=DEFAULT_SOURCE_ROOTS,
+        help="Raw dataset root(s). Defaults to the two 2605 source folders under DataSource.",
+    )
+    parser.add_argument(
+        "--target-root",
+        type=Path,
+        default=DEFAULT_TARGET_ROOT,
+        help="Output RunningDataset root.",
+    )
+    parser.add_argument(
+        "--channels",
+        choices=["both", "memb", "nuc"],
+        default="both",
+        help="Which raw channels to pack. tifR -> RawMemb, tif -> RawNuc.",
+    )
+    parser.add_argument(
+        "--embryo",
+        nargs="+",
+        default=None,
+        help="Optional embryo names to process. By default all discovered embryos are processed.",
+    )
+    parser.add_argument("--xy-resolution", type=float, default=0.09)
+    parser.add_argument("--z-resolution", type=float, default=0.43)
+    parser.add_argument(
+        "--out-size",
+        type=int,
+        nargs=3,
+        default=None,
+        metavar=("H", "W", "Z"),
+        help="Output volume shape. Default is raw XY and isotropic Z downsampled by --downsample.",
+    )
+    parser.add_argument("--downsample", type=float, default=2.0)
+    parser.add_argument("--workers", type=int, default=None)
+    parser.add_argument("--overwrite", action="store_true", help="Overwrite existing NIfTI outputs.")
+    parser.add_argument("--dry-run", action="store_true", help="Scan and print what would be packed.")
+    return parser
+
+
+def main():
+    args = build_parser().parse_args()
+    if args.channels == "both":
+        channels = ("memb", "nuc")
+    else:
+        channels = (args.channels,)
+
+    pack_running_dataset(
+        source_roots=args.source_root,
+        target_root=args.target_root,
+        channels=channels,
+        xy_resolution=args.xy_resolution,
+        z_resolution=args.z_resolution,
+        out_size=args.out_size,
+        downsample=args.downsample,
+        workers=args.workers,
+        overwrite=args.overwrite,
+        embryo_names=args.embryo,
+        dry_run=args.dry_run,
+    )
+
+
 
 if __name__ == "__main__":
-    # -----------------generate the number_dictionary----------------------------
-    config_generating_number_dict=dict(raw_folder=r"F:\ProjectData\MembraneProject\AllRawData",
-                embryo_names=["221017plc1p2"])
-    add_number_dict(config_generating_number_dict)
-    # ---------------------------------------------------------------------------
-
-    # ------------------generate nii.gz from raw tiff grayscale images------------
-    config_composing_tiffs = dict(num_slice=94,
-                  embryo_names=["221017plc1p2"],
-                  max_times = [240],
-                  xy_resolution = 0.09,
-                  z_resolution = 0.43,
-                  # 94  *   0.43/0.09  *  356/712
-                  out_size = [256, 356, 224], # todo: need to be calculated with the vertical image amount
-                  raw_folder=r"F:\ProjectData\MembraneProject\AllRawData",
-                  target_folder=r"D:\ProjectData\AllDataPacked",
-                  is_save_nuc = False,
-                  is_save_memb = False,
-                  is_save_labelled_nuc = True,
-                  number_dictionary_path = r'./tem_important_files/number_dictionary.csv'
-                  )
-
-    combine_slices(config_composing_tiffs)
-    # ---------------------------------------------------------------------------
+    main()

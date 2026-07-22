@@ -464,3 +464,7 @@ class TopoConstraintDMFNet(DMFNet):
         out2 = self.topo_out(y4_topo)
 
         return out1, out2
+
+
+# Alias: EDTDMFNet from CMap-master is functionally identical to MDFNetBin
+EDTDMFNet = MDFNetBin

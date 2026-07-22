@@ -1,0 +1,6 @@
+name: cshaper_eval_draft
+status: prepared_checkpoint_missing
+config_source: para_config/CShaper_VALIDATE.yaml
+expected_checkpoint: ckpts/CShaper_DMFNet_128_ephochs_100.pth
+output_dir: OutputData/CShaper_validating
+blocker: Referenced checkpoint not present in local ckpts.

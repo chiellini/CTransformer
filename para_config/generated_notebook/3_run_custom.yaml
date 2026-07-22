@@ -1,0 +1,22 @@
+workflow_step: 3_RUN
+net: SwinUNETR
+net_params:
+  img_size: (128,128,128)
+  in_channels: 2
+  feature_size: 48
+  out_channels: 1
+is_input_nuc_channel: true
+running_embryo_names:
+- 170704plc1p1
+- 170614plc1p1
+dataset_name: NiigzRunDataset
+trained_model: /home/cimda/Documents/zelinli_code/CellAtlas/ckpts/sTUNETr_1_20240203/model_epoch_960_edt9_sTUNETr.pth
+seed: 1024
+run_data_path: /home/cimda/Documents/zelinli_code/CellAtlas/DataSource/RunningDataset
+output_data_path: /home/cimda/INNERDisk1/ZELIN_MEMB_DATA/RunningDataset
+run_transforms: Compose([ Resize((256, 384, 224)), NumpyType((np.float32, np.float32)),
+  ])
+is_predict_memb: true
+is_segment_cell: true
+is_nuc_labelled: true
+mem_edt_threshold: 9

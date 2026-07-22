@@ -1,0 +1,69 @@
+# =================================
+# Parameters for prediction (Paras for training will be preserved)
+# =================================
+workflow_step: 3_RUN
+net: SwinUNETR #  Network used for training.
+net_params: # network parameters - import
+  img_size: (128,128,128)
+  in_channels: 2 # MRI have 4, now we are using raw_memb, raw_nuc, waiting pixel_to_nuc_dis
+  feature_size: 48
+  out_channels: 1
+is_input_nuc_channel: True
+
+running_embryo_names:  ['170704plc1p1','170614plc1p1',
+                      #  '190314plc1p3','181210plc1p3','181210plc1p1','181210plc1p2',
+                      #  '200309plc1p1','200309plc1p2', '200309plc1p3','200311plc1p1','200311plc1p3','200312plc1p2',
+#                       '200314plc1p1','200314plc1p2','200314plc1p3', '200315plc1p2', '200315plc1p3','200316plc1p1',
+                      #  '200316plc1p2','200316plc1p3','191022plc1pop1ip1',
+#                        '191022plc1pop1ip2',
+
+                      #  '191108plc1p1','200109plc1p1','200113plc1p2','200113plc1p3','200322plc1p2','200323plc1p1',
+#                       '200326plc1p3','200326plc1p4',
+                      #  '200122plc1lag1ip1','200117plc1pop1ip2',
+#                        '200122plc1lag1ip2','200117plc1pop1ip3'
+]
+#  ['170704plc1p1','170614plc1p1',
+#                       '190314plc1p3','181210plc1p3','181210plc1p1','181210plc1p2',
+#                       '200309plc1p1','200309plc1p2', '200309plc1p3','200311plc1p1','200311plc1p3','200312plc1p2',
+#                       '200314plc1p1','200314plc1p2','200314plc1p3', '200315plc1p2', '200315plc1p3','200316plc1p1',
+#                       '200316plc1p2','200316plc1p3','191022plc1pop1ip1','191022plc1pop1ip2',
+#
+#                       '191108plc1p1','200109plc1p1','200113plc1p2','200113plc1p3','200322plc1p2','200323plc1p1',
+#                       '200326plc1p3','200326plc1p4',
+#                       '200122plc1lag1ip1','200122plc1lag1ip2','200117plc1pop1ip2','200117plc1pop1ip3']
+
+dataset_name: NiigzRunDataset
+trained_model: ./ckpts/sTUNETr_1_20240203/model_epoch_1000_edt6_sTUNETr.pth
+seed: 1024
+
+
+# Data parameters
+# run_data_path: ./DataSource/RunningDataset
+# output_data_path: /home/cimda/INNERDisk1/ZELIN_MEMB_DATA/RunningDataset
+
+run_data_path: ./DataSource/MergedRunningSREmbryos2
+output_data_path: /home/cimda/INNERDisk1/ZELIN_MEMB_DATA/MergedRunningSREmbryos2
+sr_z_downsample_factor: 1
+#prediction_save_path: ./OutputData/
+run_transforms: # for testing
+  Compose([
+    Resize((256, 384, 224)),
+    NumpyType((np.float32, np.float32, np.float32, np.float32))
+    ])
+
+# =================================
+# Parameters for Cell Instance Segmentation
+# =================================
+#valid_data_dir: ./DataSource/TrainingandEvaluation/evaluation
+is_predict_memb: False
+is_segment_cell: True
+
+# nuc labelld and nuc segmented together
+is_nuc_labelled: True
+is_nuc_predicted: False
+is_nuc_predicted_and_localmin: False # use the nuc segmentation prediction
+
+# remove labels touching this boundary width in SegCell postprocess
+boundary_zero_width: 16
+
+mem_edt_threshold: 9

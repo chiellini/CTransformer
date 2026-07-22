@@ -122,15 +122,82 @@ def testing_multiple_tiler_seg_memb(test_dataloader, model, output_size, savepat
         print(save_path)
         nib_save(pred_bin_save, save_path)
 
-def running_seg_memb(running_dataloader, model, gpu_device, savepath, embryo_names,is_4D):
+def running_seg_memb(
+        running_dataloader,
+        model,
+        gpu_device,
+        savepath,
+        embryo_names,
+        is_4D,
+        run_data_path=None,
+        sr_z_downsample_factor=None,
+        four_d_output_mode='all'):
     model.eval()
     runtimes = []
+    skipped_count = 0
+
+    four_d_output_mode = str(four_d_output_mode).lower()
+    if four_d_output_mode not in {'all', 'center'}:
+        raise ValueError("four_d_output_mode must be either `all` or `center`")
+
+    run_data_path_str = os.fspath(run_data_path) if isinstance(run_data_path, (str, os.PathLike)) else ""
+    is_sr_run = "SREmbryos" in run_data_path_str
+    if sr_z_downsample_factor is None:
+        sr_z_downsample_factor = 4.0 if is_sr_run else 1.0
+    try:
+        sr_z_downsample_factor = float(sr_z_downsample_factor)
+    except (TypeError, ValueError):
+        sr_z_downsample_factor = 4.0 if is_sr_run else 1.0
+
+    def _flatten_shape_values(shape_obj):
+        values = []
+        if isinstance(shape_obj, (tuple, list)):
+            for v in shape_obj:
+                if torch.is_tensor(v):
+                    values.extend(v.detach().cpu().reshape(-1).tolist())
+                elif isinstance(v, np.ndarray):
+                    values.extend(v.reshape(-1).tolist())
+                elif isinstance(v, (tuple, list)):
+                    values.extend(np.array(v).reshape(-1).tolist())
+                else:
+                    values.append(v)
+        elif torch.is_tensor(shape_obj):
+            values.extend(shape_obj.detach().cpu().reshape(-1).tolist())
+        elif isinstance(shape_obj, np.ndarray):
+            values.extend(shape_obj.reshape(-1).tolist())
+        else:
+            values.append(shape_obj)
+        return values
+
+    def _normalize_shape(shape_obj):
+        vals = _flatten_shape_values(shape_obj)
+        if len(vals) < 3:
+            raise ValueError(f"Invalid raw image shape object: {shape_obj}")
+        return int(vals[0]), int(vals[1]), int(vals[2])
+
+    def _get_save_shape(raw_shape):
+        # For SR inputs, keep x/y and downsample z (e.g. 672 -> 168 when factor=4).
+        if is_sr_run and sr_z_downsample_factor > 1:
+            target_z = max(1, int(round(raw_shape[2] / sr_z_downsample_factor)))
+            return int(raw_shape[0]), int(raw_shape[1]), target_z
+        return int(raw_shape[0]), int(raw_shape[1]), int(raw_shape[2])
+
+    if is_sr_run and sr_z_downsample_factor > 1:
+        print(f"SR run detected: SegMemb z downsample factor = {sr_z_downsample_factor:g}")
 
     for i, data in enumerate(tqdm(running_dataloader, desc="Getting cell membrane prediction:")):
-        # print('validating dataloader transformed data shape',data[0].shape)
-        # x_raw_image, seg_edt_memb,raw_shape
         raw_memb = data[0]
         raw_image_shape = data[1]
+        raw_image_shape_normal = _normalize_shape(raw_image_shape)
+
+        # Check if this is a placeholder from a failed file load
+        if all(v == 0 for v in raw_image_shape_normal):  # Dummy data marker
+            print(f"\n⚠ Skipping corrupted sample at index {i}")
+            skipped_count += 1
+            continue
+        save_image_shape = _get_save_shape(raw_image_shape_normal)
+        if i == 0 and save_image_shape != raw_image_shape_normal:
+            print(f"SegMemb save shape: raw {raw_image_shape_normal} -> save {save_image_shape}")
         # middle_path_name = data[2]
         #  go through the network
         start_time = time.time()
@@ -151,10 +218,7 @@ def running_seg_memb(running_dataloader, model, gpu_device, savepath, embryo_nam
 
             pred_memb_resized = pred_memb.cpu().numpy().transpose([1, 2, 0])
             # print(np.unique(pred_memb_resized))
-            if not isinstance(raw_image_shape,tuple):
-                raw_image_shape_normal=(raw_image_shape[0].item(),raw_image_shape[1].item(),raw_image_shape[2].item())
-                raw_image_shape=raw_image_shape_normal
-            pred_memb_resized = resize(pred_memb_resized.astype(np.float32), raw_image_shape, mode='constant',
+            pred_memb_resized = resize(pred_memb_resized.astype(np.float32), save_image_shape, mode='constant',
                                                   cval=0, order=1,
                                                   anti_aliasing=True)
 
@@ -185,25 +249,40 @@ def running_seg_memb(running_dataloader, model, gpu_device, savepath, embryo_nam
             number_4d = 1
 
             # raw_memb_4d_list_tem = []
-            for output_index,tp_4d_tem in enumerate(range(tp_this - number_4d * interval_4d, tp_this + number_4d * interval_4d + 1,
-                                   interval_4d)):
+            output_timepoints = list(range(
+                tp_this - number_4d * interval_4d,
+                tp_this + number_4d * interval_4d + 1,
+                interval_4d,
+            ))
+            if four_d_output_mode == 'center':
+                outputs_to_save = [(number_4d, tp_this)]
+            else:
+                outputs_to_save = list(enumerate(output_timepoints))
+
+            for output_index, tp_4d_tem in outputs_to_save:
                 pred_memb_this = pred_memb[0, output_index, :, :, :]
                 # print(torch.unique(pred_memb_this))
 
                 pred_memb_resized = pred_memb_this.cpu().numpy().transpose([1, 2, 0])
                 # print(np.unique(pred_memb_resized))
-                if not isinstance(raw_image_shape, tuple):
-                    raw_image_shape_normal = (
-                    raw_image_shape[0].item(), raw_image_shape[1].item(), raw_image_shape[2].item())
-                    raw_image_shape = raw_image_shape_normal
-                pred_memb_resized = resize(pred_memb_resized.astype(np.float32), raw_image_shape, mode='constant',
+                pred_memb_resized = resize(pred_memb_resized.astype(np.float32), save_image_shape, mode='constant',
                                            cval=0, order=1,
                                            anti_aliasing=True)
-                embryo_name, tp = embryo_names[i].split('_')[:2]
-                save_path = os.path.join(savepath, embryo_name, 'SegMemb', embryo_name + '_' + str(tp_4d_tem).zfill(3)+'_'+tp + "_segMemb.nii.gz")
+                if four_d_output_mode == 'center':
+                    output_name = embryo_name + '_' + str(tp_4d_tem).zfill(3) + "_segMemb.nii.gz"
+                else:
+                    output_name = embryo_name + '_' + str(tp_4d_tem).zfill(3) + '_' + tp + "_segMemb.nii.gz"
+                save_path = os.path.join(savepath, embryo_name, 'SegMemb', output_name)
                 # print('saving ', save_path)
                 # print(np.unique(pred_memb_resized))
                 nib_save((pred_memb_resized * 256).astype(np.int16), save_path)
+
+    print(f"\n" + "="*60)
+    if skipped_count > 0:
+        print(f"⚠ Prediction complete: {skipped_count} files skipped due to errors")
+    else:
+        print("✓ Prediction complete: all files processed successfully")
+    print("="*60)
 
 
 def testing_seg_memb(testing_dataloader, model, gpu_device, savepath, embryo_names):

@@ -115,7 +115,7 @@ def main():
         logging.info(integrated_args.path_resume)
         if os.path.isfile(integrated_args.path_resume):
             logging.info("==>Loading checking point {}".format(integrated_args.path_resume))
-            checkpoint = torch.load(integrated_args.path_resume)
+            checkpoint = torch.load(integrated_args.path_resume, weights_only=False)
             integrated_args.start_iter = checkpoint["iter"]
             this_network.load_state_dict(checkpoint["state_dict"])
             this_optimizer.load_state_dict(checkpoint["optim_dict"])

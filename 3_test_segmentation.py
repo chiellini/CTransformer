@@ -107,7 +107,7 @@ def main():
         print("=" * 20 + "Loading parameters {}".format(integrated_args.trained_model) + "=" * 20)
         assert os.path.isfile(integrated_args.trained_model), "{} ".format(
             integrated_args.trained_model) + "doesn't exist"
-        check_point = torch.load(integrated_args.trained_model)
+        check_point = torch.load(integrated_args.trained_model, weights_only=False)
         integrated_args.start_iter = check_point["iter"]
         this_network.load_state_dict(check_point["state_dict"])
         msg = ("Loaded trained model {}".format(integrated_args.trained_model, check_point["iter"]))

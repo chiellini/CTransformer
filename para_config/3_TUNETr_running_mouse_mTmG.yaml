@@ -1,0 +1,61 @@
+# Cross-species inference configuration for Mouse mTmG Embryo (Zenodo 10.5281/zenodo.13903500)
+#
+# Mouse embryo from 4-cell to 26-cell stage, mTmG membrane marker (tdTomato)
+# Light-sheet microscopy (inverted SPIM), 0.832μm isotropic voxel
+# 117 timepoints @ 15 min intervals
+#
+# Usage:
+#   python 3_run_segmentation.py -cfg para_config/3_TUNETr_running_mouse_mTmG.yaml -gpu 0
+
+name: 3_TUNETr_running_mouse_mTmG
+
+# ---------------------------------------------------------------------------
+# Network configuration (SwinUNETR backbone)
+# ---------------------------------------------------------------------------
+net: SwinUNETR
+net_params:
+  img_size: [128, 128, 128]
+  in_channels: 2               # Membrane + Nucleus channels
+  out_channels: 2              # Matching checkpoint (membrane EDT + background)
+  feature_size: 48
+  use_checkpoint: true
+
+# ---------------------------------------------------------------------------
+# Trained model checkpoint
+# ---------------------------------------------------------------------------
+trained_model: "./ckpts/sTUNETr_1_20240203/model_epoch_1000_edt6_sTUNETr.pth"
+
+# ---------------------------------------------------------------------------
+# Data configuration
+# ---------------------------------------------------------------------------
+dataset_name: NiigzRunDataset
+is_input_nuc_channel: true     # Using membrane as both channels (no nuclear marker available)
+
+run_data_path: "/media/cimda/6Cellimg1T/Datasets/Mouse_mTmG_RunDataset"
+output_data_path: "/media/cimda/6Cellimg1T/Datasets/Mouse_mTmG_RunDataset_Output"
+running_embryo_names: ["mTmGEmb"]
+
+run_transforms: # 128x128x128 ensures divisibility by 32 for SwinUNETR patches
+  Compose([
+    Resize((128, 128, 128)),
+    NumpyType((np.float32, np.float32, np.float32, np.float32))
+    ])
+
+# ---------------------------------------------------------------------------
+# Workflow control
+# ---------------------------------------------------------------------------
+is_predict_memb: false         # SegMemb already generated → skip network inference
+is_segment_cell: true          # Step 2: local maxima clustering watershed (no nuclei required)
+workflow_step: "3_RUN"
+
+# ---------------------------------------------------------------------------
+# Cell instance segmentation (Post-processing)
+# ---------------------------------------------------------------------------
+is_nuc_labelled: false         # No annotated nuclei → falls through to local-max clustering watershed
+is_nuc_predicted: false        # Uses automatic local-maxima seed detection + graph-based merge
+membrane_threshold: 204        # 0.8 * 256 binary threshold for membrane → cell conversion
+
+# ---------------------------------------------------------------------------
+# Reproducibility
+# ---------------------------------------------------------------------------
+seed: 42
