@@ -15,12 +15,38 @@ from m2ngan.inference import M2NGANSettings, axis_starts, patch_coordinates
 from m2ngan.tools.export_acetree_tifs import export_one, source_index_for_page
 from m2ngan.tools.rewrap_acetree_tifs import rewrap_one
 from m2ngan.tools.tiff_compat import EXPECTED_TIFFFILE_VERSION, require_tifffile_version
+from m2ngan.utils.niigz3d_to_tiff2d import seperate_3dniigz_to_2dtif
 from m2ngan.workflows import (
     embryo_timepoint,
     expected_input_path,
     expected_output_path,
     run_rawmemb_workflow,
 )
+
+
+class LegacySourceSnapshotTests(unittest.TestCase):
+    def test_legacy_source_snapshot_contains_original_tools(self):
+        repository_root = Path(__file__).resolve().parents[1]
+        expected = [
+            "3dniigz_to_2dtif.py",
+            "calculate_cellular_expression.py",
+            "check_loader_patches.py",
+            "generate_lineage_tree_files.py",
+            "generate_plot_pseudo_nuc.py",
+            "organize_folder_structure.py",
+            "plot_lineage_tree_and_reproducibility.py",
+            "plot_quantitative_fitures.py",
+            "process_for_m2nGAN.py",
+            "resize_m2nGAN_results.py",
+            "Utils/data_io.py",
+            "Utils/data_structure.py",
+            "Utils/dataset.py",
+            "Utils/niigz3d_to_tiff2d.py",
+            "Utils/nuc_preprocess.py",
+            "Utils/preprocess_lib.py",
+        ]
+        missing = [path for path in expected if not (repository_root / "m2nCGAN" / path).is_file()]
+        self.assertEqual(missing, [])
 
 
 class SlidingWindowTests(unittest.TestCase):
@@ -107,7 +133,7 @@ class AceTreeTiffTests(unittest.TestCase):
         self.assertEqual(require_tifffile_version(), EXPECTED_TIFFFILE_VERSION)
         with TemporaryDirectory() as temporary_directory:
             root = Path(temporary_directory)
-            source = root / "smokeEmb_001_rawNuc.nii.gz"
+            source = root / "smokeEmb_1_rawNuc.nii.gz"
             nib.save(
                 nib.Nifti1Image(np.arange(5 * 6 * 3, dtype=np.float32).reshape(5, 6, 3), np.eye(4)),
                 str(source),
@@ -135,6 +161,25 @@ class AceTreeTiffTests(unittest.TestCase):
             with tifffile.TiffFile(rewrapped) as tif:
                 self.assertEqual(tif.byteorder, ">")
                 self.assertEqual(int(tif.pages[0].compression), 1)
+
+    def test_legacy_export_module_skips_existing_slices(self):
+        with TemporaryDirectory() as temporary_directory:
+            root = Path(temporary_directory)
+            source = root / "smokeEmb_001_rawNuc.nii.gz"
+            nib.save(
+                nib.Nifti1Image(np.arange(5 * 6 * 3, dtype=np.float32).reshape(5, 6, 3), np.eye(4)),
+                str(source),
+            )
+            output_dir = root / "exported"
+            first = seperate_3dniigz_to_2dtif((source, output_dir, (8, 10, 4)))
+            self.assertEqual(first, {"source": source, "created": 4, "skipped": 0, "total": 4})
+
+            existing = output_dir / "smokeEmb_L1-t001-p04.tif"
+            existing_bytes = existing.read_bytes()
+            (output_dir / "smokeEmb_L1-t001-p03.tif").unlink()
+            second = seperate_3dniigz_to_2dtif((source, output_dir, (8, 10, 4)))
+            self.assertEqual(second, {"source": source, "created": 1, "skipped": 3, "total": 4})
+            self.assertEqual(existing.read_bytes(), existing_bytes)
 
 
 if __name__ == "__main__":

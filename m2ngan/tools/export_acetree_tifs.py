@@ -116,16 +116,19 @@ def source_index_for_page(page_num: int, source_z: int, target_z: int) -> int:
     return int(page_num * source_z / target_z) - 1
 
 
+def output_paths_for_volume(source_path: Path, output_dir: Path, embryo: str, raw_z: int) -> list[Path]:
+    tp = timepoint_from_name(source_path, embryo).zfill(3)
+    pad = max(2, len(str(raw_z)))
+    return [
+        output_dir / f"{embryo}_L1-t{tp}-p{str(raw_z + 1 - page_num).zfill(pad)}.tif"
+        for page_num in range(1, raw_z + 1)
+    ]
+
+
 def export_one(job: tuple[Path, Path, str, int, tuple[int, int, int], float, bool]) -> tuple[str, int]:
     source_path, output_dir, embryo, raw_z, raw_shape, sigma, force = job
     height, width, _ = raw_shape
-    tp = timepoint_from_name(source_path, embryo)
-    pad = max(2, len(str(raw_z)))
-
-    expected_paths = [
-        output_dir / f"{embryo}_L1-t{tp}-p{str(slice_idx).zfill(pad)}.tif"
-        for slice_idx in range(1, raw_z + 1)
-    ]
+    expected_paths = output_paths_for_volume(source_path, output_dir, embryo, raw_z)
     if not force and all(path.exists() for path in expected_paths):
         return "skipped", raw_z
 
@@ -144,10 +147,12 @@ def export_one(job: tuple[Path, Path, str, int, tuple[int, int, int], float, boo
 
     output_dir.mkdir(parents=True, exist_ok=True)
     source_z = resized.shape[-1]
-    for page_num in range(1, raw_z + 1):
-        raw_index = raw_z + 1 - page_num
+    written = 0
+    for page_num, out_path in enumerate(expected_paths, start=1):
+        if not force and out_path.exists():
+            continue
+
         source_index = source_index_for_page(page_num, source_z, raw_z)
-        out_path = output_dir / f"{embryo}_L1-t{tp}-p{str(raw_index).zfill(pad)}.tif"
         image_array = resized[:, :, source_index].astype(np.uint8)
         tifffile.imwrite(
             out_path,
@@ -163,8 +168,9 @@ def export_one(job: tuple[Path, Path, str, int, tuple[int, int, int], float, boo
                 "tile": [("raw", (0, 0, width, height), 396, ("L", 0, 1))],
             },
         )
+        written += 1
 
-    return "written", raw_z
+    return "written", written
 
 
 def main() -> int:

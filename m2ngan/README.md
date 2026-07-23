@@ -4,6 +4,12 @@ This package is the maintained copy of the membrane-to-pseudo-nucleus model
 previously kept in the separate `m2nCGAN` repository. Large datasets and model
 artifacts are intentionally not versioned here.
 
+The two similarly named directories serve different purposes:
+
+- `m2ngan/` is the maintained Python package and workflow implementation.
+- `m2nCGAN/` is the complete legacy source snapshot, including the historical
+  top-level scripts and both `Utils/` and `utils/` trees.
+
 See `docs/m2ngan_repository_merge.md` for the old-to-new command mapping and
 migration policy.
 
