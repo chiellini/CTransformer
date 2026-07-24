@@ -1,18 +1,49 @@
 # m2nGAN repository merge
 
-`CellAtlas` is now the source of truth for maintained m2nGAN code. The model,
-training entry point, inference workflows, and AceTree interoperability tools
-live under `m2ngan/` and share the CellAtlas environment and version history.
+`CellAtlas/m2ngan/` is the **single** source tree for m2nGAN. It holds:
 
-The complete source tree from the former repository is also preserved under
-`m2nCGAN/`. This includes its top-level processing and plotting scripts,
-`Utils/`, `utils/`, `models/`, `options/`, `lineage_stat/`, documentation, and
-reference images. The nested copy is not a second Git repository: its `.git/`,
-datasets, checkpoints, IDE state, caches, and generated NIfTI/TIFF files are
-excluded. Use `m2ngan/` for maintained workflows and `m2nCGAN/` when an older
-dataset still depends on a legacy script that has not yet been promoted.
+1. **Maintained package APIs** used by CellAtlas workflows
+2. **Canonical tools** under `m2ngan/tools/`
+3. **Historical scripts** retained for experiment replay (often with hard-coded paths)
 
-## Command migration
+There is no nested `m2nCGAN/` directory and no empty `legacy/` mirror. Datasets,
+checkpoints, IDE state, caches, and generated NIfTI/TIFF files stay outside Git.
+
+## Canonical entry points (use these)
+
+| Task | Command (from CellAtlas root) |
+|---|---|
+| RawMemb → RawNuc | `python -m cellatlas_workflow.cli run-m2ngan rawmemb ...` |
+| SegCell → RawNuc | `python -m cellatlas_workflow.cli run-m2ngan segcell ...` |
+| Train | `python -m m2ngan.train ...` |
+| CD → SegNuc | `python -m m2ngan.tools.cd_to_segnuc ...` |
+| AceTree export | `python -m m2ngan.tools.export_acetree_tifs ...` |
+| AceTree rewrap | `python -m m2ngan.tools.rewrap_acetree_tifs ...` |
+| Legacy NIfTI→TIFF API | `from m2ngan.utils.niigz3d_to_tiff2d import seperate_3dniigz_to_2dtif` |
+| Package I/O | `from m2ngan.utils.data_io import nib_load, nib_save` |
+
+Programmatic inference should use `M2NGANPredictor` / `m2ngan.workflows`, not the
+old argparse wrappers.
+
+## Compatibility shims (do not edit for features)
+
+These files exist only so old command lines keep working. They re-export the
+canonical modules above:
+
+| Shim | Canonical module |
+|---|---|
+| `m2ngan/export_acetree_tifs.py` | `m2ngan.tools.export_acetree_tifs` |
+| `m2ngan/rewrap_acetree_tifs.py` | `m2ngan.tools.rewrap_acetree_tifs` |
+| `m2ngan/cd_to_segnuc.py` | `m2ngan.tools.cd_to_segnuc` |
+| `m2ngan/utils/niigz3d_to_tiff2d.py` | delegates to `m2ngan.tools.export_acetree_tifs` |
+| `m2ngan/Utils/niigz3d_to_tiff2d.py` | re-exports `m2ngan.utils.niigz3d_to_tiff2d` |
+| `m2ngan/Utils/data_io.py` | re-exports `m2ngan.utils.data_io` |
+| `m2ngan/Utils/utils.py` | re-exports `m2ngan.utils.utils` |
+
+Feature work and bug fixes belong in `m2ngan/tools/`, `m2ngan/inference.py`,
+`m2ngan/workflows.py`, and `m2ngan/utils/` only.
+
+## Command migration from the old repository
 
 | Previous m2nCGAN entry point | Integrated CellAtlas entry point |
 |---|---|
@@ -23,7 +54,7 @@ dataset still depends on a legacy script that has not yet been promoted.
 | `export_acetree_tifs.py` | `python -m m2ngan.tools.export_acetree_tifs ...` |
 | `rewrap_acetree_tifs.py` | `python -m m2ngan.tools.rewrap_acetree_tifs ...` |
 | `Utils/data_io.py` | `m2ngan.utils.data_io` |
-| `Utils/niigz3d_to_tiff2d.py` | `m2ngan.utils.niigz3d_to_tiff2d` (legacy API) or `python -m m2ngan.tools.export_acetree_tifs ...` |
+| `Utils/niigz3d_to_tiff2d.py` | `m2ngan.utils.niigz3d_to_tiff2d` or tools exporter |
 
 The two inference commands are dataset-generic. Dataset-specific absolute paths
 from the former wrappers are supplied through CLI arguments instead of being
@@ -52,17 +83,13 @@ were not copied into Git. Keep them under `DataSource/`, `OutputData/`, or
 - Existing `latest_net_G_A_pre.pth` weights are loaded strictly by the new API.
 - AceTree export requires exactly `tifffile==2021.11.2`; the environment and
   runtime guard both enforce this known-working version.
-- The old `Utils/` and `utils/` trees contained byte-identical `data_io.py`
-  files. Both paths remain in the legacy `m2nCGAN/` snapshot, while the
-  maintained package has one canonical module at `m2ngan/utils/data_io.py`.
-- The historical `seperate_3dniigz_to_2dtif` functions remain importable from
-  `m2ngan.utils.niigz3d_to_tiff2d` and delegate to the maintained exporter.
-- `M2NGANPredictor` is the shared programmatic interface; new dataset wrappers
-  should call it rather than importing legacy argparse scripts.
-- The former `/home/zelinli6/m2nCGAN` checkout is no longer required by any
-  integrated command. It can remain as a read-only archive until real datasets
-  have been checked against the migrated workflows.
-- Early one-off plotting scripts with hard-coded `/home/cimda/...` paths are
-  retained in `m2nCGAN/` for version history but are not maintained workflow
-  entry points. Equivalent analysis belongs in CellAtlas workflow or revision
-  modules when it is needed again.
+- Case-sensitive `Utils/` remains only for historical scripts that still do
+  `from Utils...`. New code must import `m2ngan.utils.*`.
+- The historical `seperate_3dniigz_to_2dtif` functions remain importable and
+  delegate to the shared exporter (including per-slice skip behaviour).
+- Early one-off plotting / preprocessing scripts with hard-coded
+  `/home/cimda/...` or Windows paths are retained under `m2ngan/` for version
+  history. They are **not** integrated workflow entry points.
+- The external checkout `/home/zelinli6/m2nCGAN` is not required by any
+  integrated command and may remain as a read-only archive until real-data
+  parity checks are finished.

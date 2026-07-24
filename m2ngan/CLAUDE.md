@@ -1,5 +1,9 @@
 # CLAUDE.md
 
+> This file is retained from the former standalone m2nCGAN repository for historical context.
+> **Canonical CellAtlas guidance:** repository-root `CLAUDE.md`, `m2ngan/AGENTS.md`, and `docs/m2ngan_repository_merge.md`.
+> Preferred commands start from `/home/zelinli6/CellAtlas` with `python -m cellatlas_workflow.cli run-m2ngan` and `python -m m2ngan.tools.*`.
+
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
 ## Project purpose (current state)

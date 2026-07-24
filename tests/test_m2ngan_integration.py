@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import ast
+import importlib
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -24,10 +26,27 @@ from m2ngan.workflows import (
 )
 
 
-class LegacySourceSnapshotTests(unittest.TestCase):
-    def test_legacy_source_snapshot_contains_original_tools(self):
-        repository_root = Path(__file__).resolve().parents[1]
-        expected = [
+REPOSITORY_ROOT = Path(__file__).resolve().parents[1]
+M2NGAN_ROOT = REPOSITORY_ROOT / "m2ngan"
+
+
+class MergedSourceTreeTests(unittest.TestCase):
+    def test_single_source_tree_layout(self):
+        self.assertFalse((REPOSITORY_ROOT / "m2nCGAN").exists())
+        self.assertFalse((M2NGAN_ROOT / "legacy").exists())
+
+        required = [
+            "tools/export_acetree_tifs.py",
+            "tools/rewrap_acetree_tifs.py",
+            "tools/cd_to_segnuc.py",
+            "tools/tiff_compat.py",
+            "utils/data_io.py",
+            "utils/niigz3d_to_tiff2d.py",
+            "Utils/data_io.py",
+            "Utils/niigz3d_to_tiff2d.py",
+            "export_acetree_tifs.py",
+            "rewrap_acetree_tifs.py",
+            "cd_to_segnuc.py",
             "3dniigz_to_2dtif.py",
             "calculate_cellular_expression.py",
             "check_loader_patches.py",
@@ -38,15 +57,38 @@ class LegacySourceSnapshotTests(unittest.TestCase):
             "plot_quantitative_fitures.py",
             "process_for_m2nGAN.py",
             "resize_m2nGAN_results.py",
-            "Utils/data_io.py",
             "Utils/data_structure.py",
             "Utils/dataset.py",
-            "Utils/niigz3d_to_tiff2d.py",
             "Utils/nuc_preprocess.py",
             "Utils/preprocess_lib.py",
         ]
-        missing = [path for path in expected if not (repository_root / "m2nCGAN" / path).is_file()]
+        missing = [path for path in required if not (M2NGAN_ROOT / path).is_file()]
         self.assertEqual(missing, [])
+
+    def test_top_level_tool_scripts_are_thin_wrappers(self):
+        for relative, marker in (
+            ("export_acetree_tifs.py", "m2ngan.tools.export_acetree_tifs"),
+            ("rewrap_acetree_tifs.py", "m2ngan.tools.rewrap_acetree_tifs"),
+            ("cd_to_segnuc.py", "m2ngan.tools.cd_to_segnuc"),
+            ("Utils/niigz3d_to_tiff2d.py", "m2ngan.utils.niigz3d_to_tiff2d"),
+            ("Utils/data_io.py", "m2ngan.utils.data_io"),
+            ("Utils/utils.py", "m2ngan.utils.utils"),
+        ):
+            text = (M2NGAN_ROOT / relative).read_text(encoding="utf-8")
+            self.assertIn(marker, text, msg=relative)
+            # Guard against accidental reintroduction of full duplicate bodies.
+            self.assertLess(len(text.splitlines()), 80, msg=relative)
+
+    def test_canonical_export_module_is_tools_not_top_level_duplicate(self):
+        tools_path = M2NGAN_ROOT / "tools" / "export_acetree_tifs.py"
+        top_path = M2NGAN_ROOT / "export_acetree_tifs.py"
+        tools_tree = ast.parse(tools_path.read_text(encoding="utf-8"))
+        top_tree = ast.parse(top_path.read_text(encoding="utf-8"))
+        tools_funcs = {node.name for node in tools_tree.body if isinstance(node, ast.FunctionDef)}
+        top_funcs = {node.name for node in top_tree.body if isinstance(node, ast.FunctionDef)}
+        self.assertIn("export_one", tools_funcs)
+        self.assertIn("source_index_for_page", tools_funcs)
+        self.assertNotIn("export_one", top_funcs)
 
 
 class SlidingWindowTests(unittest.TestCase):
@@ -180,6 +222,18 @@ class AceTreeTiffTests(unittest.TestCase):
             second = seperate_3dniigz_to_2dtif((source, output_dir, (8, 10, 4)))
             self.assertEqual(second, {"source": source, "created": 1, "skipped": 3, "total": 4})
             self.assertEqual(existing.read_bytes(), existing_bytes)
+
+    def test_utils_capital_shim_matches_lowercase_api(self):
+        lowercase = importlib.import_module("m2ngan.utils.niigz3d_to_tiff2d")
+        # Import path used by historical scripts that did `from Utils...`.
+        # Load as a package-relative module through package path when available.
+        import sys
+
+        utils_parent = str(M2NGAN_ROOT)
+        if utils_parent not in sys.path:
+            sys.path.insert(0, utils_parent)
+        capital = importlib.import_module("Utils.niigz3d_to_tiff2d")
+        self.assertIs(capital.seperate_3dniigz_to_2dtif, lowercase.seperate_3dniigz_to_2dtif)
 
 
 if __name__ == "__main__":
